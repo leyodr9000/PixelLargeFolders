@@ -123,7 +123,7 @@ final class LargeFolderTransition {
                     Object zoom = controller == null ? null : getFolderZoom.invoke(controller);
                     if (zoom != null) {
                         // Pixel maps depth 0–0.3 to its full wallpaper blur range.
-                        float endDepth = opening ? (full == null ? 0.125f : 0.3f * full.style.blur() / 100f) : 0f;
+                        float endDepth = opening && full == null ? 0.125f : 0f;
                         var depthTrack = ObjectAnimator.ofFloat(zoom, multiValue, depthValue.getFloat(zoom), endDepth);
                         // Keep the same native depth effect through the final frame and the open state.
                         depthTrack.setDuration(DURATION_MS);
@@ -204,6 +204,7 @@ final class LargeFolderTransition {
         result.play(progress);
         result.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationStart(Animator animation) {
+                if (full != null) full.attachBackdrop(folder);
                 updateLabels(labels, labelProperty, 0L, opening);
                 if (items == null) {
                     folder.setPivotX(0f);

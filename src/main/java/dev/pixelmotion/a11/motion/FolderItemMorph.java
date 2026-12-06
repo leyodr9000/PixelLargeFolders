@@ -28,6 +28,8 @@ final class FolderItemMorph extends Drawable {
     private final ViewGroup layer;
     private final View folder;
     private final View panelView;
+    private final FolderBackdropBlur backdropBlur;
+    private final int previewBlur;
     private final GradientDrawable background;
     private final ColorStateList backgroundColors;
     private boolean started;
@@ -97,6 +99,7 @@ final class FolderItemMorph extends Drawable {
         this.background = background;
         backgroundAlpha = background.getAlpha();
         backgroundColors = background.getColor();
+        previewBlur = preview.backdropRadius();
         previewColor = preview.backgroundColor();
         previewRadius = preview.panelRadius();
         int fill = backgroundColors == null ? previewColor : backgroundColors.getColorForState(
@@ -112,6 +115,7 @@ final class FolderItemMorph extends Drawable {
                 canvas.restore();
             }
         };
+        backdropBlur = new FolderBackdropBlur(panelView);
         panelView.setLayoutParams(panelLayout);
         panelView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         setBounds(0, 0, layer.getWidth(), layer.getHeight());
@@ -153,6 +157,7 @@ final class FolderItemMorph extends Drawable {
         if (!started) return;
         started = false;
         layer.getOverlay().remove(this);
+        backdropBlur.detach();
         layer.removeView(panelView);
         if (backgroundColors != null) background.setColor(backgroundColors);
         background.setAlpha(backgroundAlpha);
@@ -173,7 +178,9 @@ final class FolderItemMorph extends Drawable {
     }
 
     private void drawPanel(Canvas canvas) {
-        paint.setColor((int) COLORS.evaluate(progress, previewColor, openedColor));
+        int color = (int) COLORS.evaluate(progress, previewColor, openedColor);
+        backdropBlur.draw(canvas, shape, radius, Math.round(previewBlur * (1f - progress)), color);
+        paint.setColor(color);
         canvas.drawRoundRect(shape, radius, radius, paint);
     }
 

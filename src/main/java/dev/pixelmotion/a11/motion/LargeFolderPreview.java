@@ -183,8 +183,12 @@ final class LargeFolderPreview extends ViewGroup {
         float previous = getAlpha();
         super.setAlpha(alpha);
         if (previous == alpha || backdropBlur == null) return;
-        if (alpha != 1f) backdropBlur.hide();
+        if (alpha == 0f) backdropBlur.hide();
         invalidate();
+    }
+
+    int backdropRadius() {
+        return dp(Math.clamp(hooks.appearance().blur(), 0, 100) * MAX_BACKDROP_BLUR_DP / 100f);
     }
 
     private void finishResize() {
@@ -294,7 +298,7 @@ final class LargeFolderPreview extends ViewGroup {
         super.onDraw(canvas);
         int color = backgroundColor();
         float radius = panelRadius();
-        int blurRadius = dp(Math.clamp(hooks.appearance().blur(), 0, 100) * MAX_BACKDROP_BLUR_DP / 100f);
+        int blurRadius = backdropRadius();
         backdropBlur.draw(canvas, panel, radius, blurRadius, color);
         paint.setColor(color);
         canvas.drawRoundRect(panel, radius, radius, paint);

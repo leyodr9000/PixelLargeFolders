@@ -364,6 +364,9 @@ final class LargeFolderFullscreen {
         EmptyTap tap;
         int footerIndex = -1;
         boolean positioned;
+        View blurView;
+        FolderBackdropBlur expandedBlur;
+        float expandedProgress;
 
         Session(Rect safe, LargeFolderOpenStyle style, View folder, int anchorY, int cellWidth, View footer,
                 GradientDrawable background, View workspace, View hotseat) {
@@ -422,13 +425,44 @@ final class LargeFolderFullscreen {
             folder.addView(footer, Math.min(footerIndex, folder.getChildCount()));
         }
 
+        void attachBackdrop(View folder) {
+            if (blurView != null || !(folder.getParent() instanceof ViewGroup root)) return;
+            blurView = new View(folder.getContext()) {
+                @Override protected void onDraw(android.graphics.Canvas canvas) {
+                    expandedBlur.draw(canvas, new android.graphics.RectF(0, 0, getWidth(), getHeight()),
+                            0f, Math.round(dp(this, 64) * style.blur() / 100f * expandedProgress), 0);
+                }
+            };
+            expandedBlur = new FolderBackdropBlur(blurView);
+            blurView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            try {
+                Class<?> params = folder.getLayoutParams().getClass();
+                var layout = (ViewGroup.LayoutParams) params.getConstructor(int.class, int.class).newInstance(-1, -1);
+                Motion.field(params.getSuperclass(), "ignoreInsets").setBoolean(layout, true);
+                blurView.setLayoutParams(layout);
+            } catch (ReflectiveOperationException error) {
+                LargeFolders.report(error);
+                blurView = null;
+                expandedBlur = null;
+                return;
+            }
+            root.addView(blurView, Math.max(0, root.indexOfChild(folder)));
+            blurView.layout(0, 0, root.getWidth(), root.getHeight());
+        }
+
         void desktopAlpha(float fraction) {
+            expandedProgress = 1f - fraction;
+            if (blurView != null) blurView.invalidate();
             workspace.setAlpha(workspaceAlpha * fraction);
             hotseat.setAlpha(hotseatAlpha * fraction);
         }
 
         void restoreDesktopAlpha() {
             desktopAlpha(1f);
+            if (expandedBlur != null) expandedBlur.detach();
+            if (blurView != null && blurView.getParent() instanceof ViewGroup root) root.removeView(blurView);
+            blurView = null;
+            expandedBlur = null;
         }
     }
 }

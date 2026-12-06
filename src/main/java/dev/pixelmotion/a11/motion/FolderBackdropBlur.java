@@ -7,6 +7,7 @@ import android.graphics.drawable.Drawable;
 import android.util.Log;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.ViewTreeObserver;
 import java.lang.reflect.Method;
 import java.util.function.Consumer;
 
@@ -26,6 +27,29 @@ final class FolderBackdropBlur {
     private Drawable region;
     private int radius;
     private float corner;
+    private ViewTreeObserver observer;
+    private float lastAlpha = -1f;
+    private final ViewTreeObserver.OnPreDrawListener preDraw = () -> {
+        float alpha = effectiveAlpha();
+        if (alpha != lastAlpha) {
+            lastAlpha = alpha;
+            if (region != null) region.setAlpha(Math.round(alpha * 255f));
+            invalidateOwner();
+        }
+        return true;
+    };
+
+    private void invalidateOwner() { owner.invalidate(); }
+
+    private float effectiveAlpha() {
+        float alpha = 1f;
+        for (View view = owner; view != null;) {
+            if (view.getVisibility() != View.VISIBLE) return 0f;
+            alpha *= view.getAlpha();
+            view = view.getParent() instanceof View parent ? parent : null;
+        }
+        return Math.clamp(alpha, 0f, 1f);
+    }
 
     FolderBackdropBlur(View owner) {
         this.owner = owner;
@@ -34,7 +58,7 @@ final class FolderBackdropBlur {
     void draw(Canvas canvas, RectF panel, float cornerRadius, int blurRadius, int fillColor) {
         if (!canvas.isHardwareAccelerated() || apiUnavailable) return;
         if (panel.isEmpty() || blurRadius <= 0 || (fillColor >>> 24) == 255 || !owner.isShown()
-                || owner.getWindowVisibility() != View.VISIBLE || owner.getAlpha() != 1f) {
+                || owner.getWindowVisibility() != View.VISIBLE) {
             hide();
             return;
         }
@@ -52,6 +76,8 @@ final class FolderBackdropBlur {
                 if (root == null) return;
                 region = (Drawable) createBlur.invoke(root);
                 if (region == null) return;
+                observer = owner.getViewTreeObserver();
+                observer.addOnPreDrawListener(preDraw);
                 radius = -1;
                 corner = -1f;
             }
@@ -67,6 +93,7 @@ final class FolderBackdropBlur {
             if (!bounds.equals(region.getBounds())) {
                 region.setBounds(bounds.left, bounds.top, bounds.right, bounds.bottom);
             }
+            region.setAlpha(Math.round(effectiveAlpha() * 255f));
             region.setVisible(true, false);
             region.draw(canvas);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
@@ -83,6 +110,8 @@ final class FolderBackdropBlur {
     void detach() {
         hide();
         region = null;
+        if (observer != null && observer.isAlive()) observer.removeOnPreDrawListener(preDraw);
+        observer = null;
         if (windows != null) {
             windows.removeCrossWindowBlurEnabledListener(blurListener);
             windows = null;
