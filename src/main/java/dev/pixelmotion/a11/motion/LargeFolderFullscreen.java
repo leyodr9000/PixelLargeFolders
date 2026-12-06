@@ -459,10 +459,19 @@ final class LargeFolderFullscreen {
 
         void restoreDesktopAlpha() {
             desktopAlpha(1f);
-            if (expandedBlur != null) expandedBlur.detach();
-            if (blurView != null && blurView.getParent() instanceof ViewGroup root) root.removeView(blurView);
+            View retiredView = blurView;
+            FolderBackdropBlur retiredBlur = expandedBlur;
+            if (retiredBlur != null) retiredBlur.detach();
             blurView = null;
             expandedBlur = null;
+            if (retiredView != null) {
+                retiredView.setVisibility(View.INVISIBLE);
+                // onDetachedFromWindow runs inside the parent's removeView. Do not
+                // mutate that parent's child array until the current removal returns.
+                workspace.post(() -> {
+                    if (retiredView.getParent() instanceof ViewGroup root) root.removeView(retiredView);
+                });
+            }
         }
     }
 }
