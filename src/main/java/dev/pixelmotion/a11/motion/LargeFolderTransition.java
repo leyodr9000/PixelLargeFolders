@@ -204,7 +204,6 @@ final class LargeFolderTransition {
         result.play(progress);
         result.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationStart(Animator animation) {
-                if (full != null) full.attachBackdrop(folder);
                 updateLabels(labels, labelProperty, 0L, opening);
                 if (items == null) {
                     folder.setPivotX(0f);

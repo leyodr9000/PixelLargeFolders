@@ -46,8 +46,8 @@ internal fun LargeFolderOptions() {
     fun saveColor(color: Int) = save(LargeFolderAppearance(color, options.opacity(), options.iconScale(), options.blur()))
 
     fun saveOpen(radius: Int = openStyle.cornerDp(),
-                 iconScale: Int = openStyle.iconScale(), blur: Int = openStyle.blur()) {
-        val style = LargeFolderOpenStyle(radius, iconScale, blur)
+                 iconScale: Int = openStyle.iconScale()) {
+        val style = LargeFolderOpenStyle(radius, iconScale, 0)
         StandaloneLauncherOptions.saveLargeFolderOpenStyle(context, style)
         openStyle = style
     }
@@ -76,7 +76,6 @@ internal fun LargeFolderOptions() {
     SettingsGroup {
         SliderRow("展开面板圆角", value = openStyle.cornerDp(), range = 0..40, unit = " dp") { saveOpen(radius = it) }
         SliderRow("展开图标大小", value = openStyle.iconScale(), range = 60..125, unit = "%") { saveOpen(iconScale = it) }
-        SliderRow("展开背景模糊", value = openStyle.blur(), range = 0..100, unit = "%") { saveOpen(blur = it) }
     }
 
     if (choosingColor) {
