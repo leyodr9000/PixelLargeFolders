@@ -9,28 +9,20 @@ android {
     compileSdkVersion("android-37.0")
 
     defaultConfig {
-        applicationId = "dev.pixelos.launchertools"
+        applicationId = "dev.pixelos.largefolders"
         minSdk = 37
         targetSdk = 37
+        versionCode = 2
+        versionName = "1.0.0-beta.2"
     }
 
-    flavorDimensions += "feature"
-    productFlavors {
-        create("dock") {
-            dimension = "feature"
-            versionCode = 16
-            versionName = "1.2.8"
-            buildConfigField("boolean", "FOLDERS_ONLY", "false")
-        }
-        create("folders") {
-            dimension = "feature"
-            applicationId = "dev.pixelos.largefolders"
-            versionCode = 1
-            versionName = "1.0.0"
-            buildConfigField("boolean", "FOLDERS_ONLY", "true")
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
-
     buildFeatures {
         compose = true
         buildConfig = true

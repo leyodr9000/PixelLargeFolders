@@ -19,18 +19,13 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.pixelos.controls.ui.ComplementsTheme
-import dev.pixelos.controls.ui.DockSearchOptions
 import dev.pixelos.controls.ui.LargeFolderOptions
-import dev.pixelos.controls.ui.SettingsGroup
-import dev.pixelos.controls.ui.TaskbarOptions
-import dev.pixelos.controls.ui.ToggleRow
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -61,13 +56,9 @@ private fun LauncherSettings(activity: LauncherToolsActivity) {
         launcherVersion == LauncherOptions.SUPPORTED_LAUNCHER_VERSION.toLong()
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val paneState = rememberSaveableStateHolder()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
     var pendingChanges by rememberSaveable { mutableStateOf(false) }
-    var enabled by remember { mutableStateOf(StandaloneLauncherOptions.taskbarEnabled(activity)) }
     var reloading by remember { mutableStateOf(false) }
     var showScope by rememberSaveable { mutableStateOf(false) }
-    val changed = { pendingChanges = true }
     val subtitle = when {
         launcherVersion == null -> "未安装 Pixel 启动器"
         compatible -> "Pixel Launcher $launcherVersion"
@@ -140,31 +131,10 @@ private fun LauncherSettings(activity: LauncherToolsActivity) {
                         }
                     }
                 }
-                if (!BuildConfig.FOLDERS_ONLY) PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.surface) {
-                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("最近任务栏") })
-                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Dock 搜索框") })
-                }
-                paneState.SaveableStateProvider(tab) {
-                    Column(
-                        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp)
-                    ) {
-                        if (BuildConfig.FOLDERS_ONLY) LargeFolderOptions() else when (tab) {
-                            0 -> {
-                                SettingsGroup {
-                                    ToggleRow("启用最近任务栏", "在竖屏手势导航下使用 Pixel 启动器自带的任务栏。",
-                                        enabled, onChange = {
-                                            StandaloneLauncherOptions.setTaskbarEnabled(activity, it)
-                                            enabled = it
-                                            changed()
-                                        })
-                                }
-                                if (enabled) TaskbarOptions(enabled = true, onChanged = changed)
-                            }
-                            1 -> DockSearchOptions(onChanged = changed)
-                        }
-                    }
-                }
+                Column(
+                    Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp)
+                ) { LargeFolderOptions() }
             }
         }
     }
@@ -177,7 +147,6 @@ private fun LauncherSettings(activity: LauncherToolsActivity) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("启用本模块并勾选 Pixel 启动器。")
                     Text(LauncherOptions.PIXEL_LAUNCHER, style = MaterialTheme.typography.bodySmall)
-                    Text(if (BuildConfig.FOLDERS_ONLY) "大文件夹独立运行。请先安装新版 Pixel 任务栏与 Dock，避免旧版同时接管文件夹。" else "如果同时使用 PixelOS 优化，请关闭其中的最近任务栏，并将 Dock 搜索框调为「跟随启动器」。")
                 }
             },
             confirmButton = { TextButton(onClick = { showScope = false }) { Text("完成") } }

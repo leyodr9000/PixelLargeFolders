@@ -2,7 +2,6 @@ package dev.pixelos.controls;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 
@@ -10,17 +9,12 @@ import android.os.Bundle;
 public final class StandaloneLauncherOptions extends LauncherOptions {
     public static final Uri RELOAD_URI = URI.buildUpon().appendPath("reload").build();
     public static final Uri LARGE_FOLDER_URI = URI.buildUpon().appendPath("large_folder").build();
-    private static final String ENABLED = "taskbar_enabled";
     private static final String REQUEST = "reload_generation";
     private static final String ACKNOWLEDGED = "reload_acknowledged";
     private static final String FOLDER_COLOR = "folder_color";
     private static final String FOLDER_OPACITY = "folder_opacity";
     private static final String FOLDER_ICON_SCALE = "folder_icon_scale";
     private static final String FOLDER_PREVIEW_BLUR = "folder_preview_blur";
-    private static final String IMPORTED = "folder_preferences_imported";
-    private static final String OLD_PACKAGE = "dev.pixelos.launchertools";
-    private static final String NEW_PACKAGE = "dev.pixelos.largefolders";
-    private static final Uri LEGACY_URI = Uri.parse("content://" + OLD_PACKAGE + ".docksearch");
     private static final String FOLDER_RADIUS = "folder_radius";
     private static final String FOLDER_OPEN_ICON_SCALE = "folder_open_icon_scale";
     private static final String FOLDER_BLUR = "folder_blur";
@@ -54,16 +48,8 @@ public final class StandaloneLauncherOptions extends LauncherOptions {
                 .getSharedPreferences("launcher_tools", Context.MODE_PRIVATE);
     }
 
-    public static boolean taskbarEnabled(Context context) {
-        return settings(context).getBoolean(ENABLED, true);
-    }
-
-    public static void setTaskbarEnabled(Context context, boolean enabled) {
-        settings(context).edit().putBoolean(ENABLED, enabled).apply();
-    }
-
     public static LargeFolderAppearance largeFolderAppearance(Context context) {
-        var prefs = folderSettings(context);
+        var prefs = settings(context);
         var defaults = LargeFolderAppearance.DEFAULT;
         return new LargeFolderAppearance(prefs.getInt(FOLDER_COLOR, defaults.color()),
                 prefs.getInt(FOLDER_OPACITY, defaults.opacity()),
@@ -92,7 +78,7 @@ public final class StandaloneLauncherOptions extends LauncherOptions {
     }
 
     public static LargeFolderOpenStyle largeFolderOpenStyle(Context context) {
-        var prefs = folderSettings(context);
+        var prefs = settings(context);
         var defaults = LargeFolderOpenStyle.DEFAULT;
         return new LargeFolderOpenStyle(prefs.getInt(FOLDER_RADIUS, defaults.cornerDp()),
                 prefs.getInt(FOLDER_OPEN_ICON_SCALE, defaults.iconScale()),
@@ -115,25 +101,6 @@ public final class StandaloneLauncherOptions extends LauncherOptions {
                 : new LargeFolderOpenStyle(answer.getInt(FOLDER_RADIUS, defaults.cornerDp()),
                         answer.getInt(FOLDER_OPEN_ICON_SCALE, defaults.iconScale()),
                         answer.getInt(FOLDER_BLUR, defaults.blur()));
-    }
-
-    private static synchronized SharedPreferences folderSettings(Context context) {
-        var prefs = settings(context);
-        if (!NEW_PACKAGE.equals(context.getPackageName()) || prefs.getBoolean(IMPORTED, false)) return prefs;
-        Bundle snapshot;
-        try {
-            snapshot = context.getContentResolver().call(LEGACY_URI, "export_folder_settings", null, null);
-        } catch (IllegalArgumentException | UnsupportedOperationException | SecurityException error) {
-            return prefs;
-        }
-        if (snapshot == null) return prefs;
-        var edit = prefs.edit();
-        for (String key : new String[]{FOLDER_COLOR, FOLDER_OPACITY, FOLDER_ICON_SCALE,
-                FOLDER_RADIUS, FOLDER_OPEN_ICON_SCALE, FOLDER_BLUR}) {
-            if (!prefs.contains(key) && snapshot.containsKey(key)) edit.putInt(key, snapshot.getInt(key));
-        }
-        edit.putBoolean(IMPORTED, true).commit();
-        return prefs;
     }
 
     private static Bundle folderBundle(Context context) {
@@ -164,11 +131,6 @@ public final class StandaloneLauncherOptions extends LauncherOptions {
         return settings(context).getLong(ACKNOWLEDGED, 0) == generation;
     }
 
-    public static boolean taskbarEnabledForLauncher(Context context) {
-        Bundle options = context.getContentResolver().call(URI, "read", null, null);
-        return options != null && options.getBoolean(ENABLED);
-    }
-
     public static long reloadGenerationForLauncher(Context context) {
         Bundle result = context.getContentResolver().call(URI, "reload_state", null, null);
         return result == null ? 0 : result.getLong(REQUEST);
@@ -182,24 +144,10 @@ public final class StandaloneLauncherOptions extends LauncherOptions {
     }
 
     @Override public Bundle call(String method, String arg, Bundle extras) {
-        if ("export_folder_settings".equals(method)) {
-            Context context = getContext();
-            if (!OLD_PACKAGE.equals(context.getPackageName()) || !NEW_PACKAGE.equals(getCallingPackage())
-                    || context.getPackageManager().checkSignatures(OLD_PACKAGE, NEW_PACKAGE)
-                    != PackageManager.SIGNATURE_MATCH) {
-                throw new SecurityException();
-            }
-            return folderBundle(context);
-        }
         enforceLauncher();
         if ("large_folder".equals(method)) return folderBundle(getContext());
 
         var prefs = settings(getContext());
-        if ("read".equals(method)) {
-            Bundle answer = super.call(method, arg, extras);
-            answer.putBoolean(ENABLED, prefs.getBoolean(ENABLED, true));
-            return answer;
-        }
         Bundle answer = new Bundle();
         synchronized (StandaloneLauncherOptions.class) {
             if ("reload_state".equals(method)) {

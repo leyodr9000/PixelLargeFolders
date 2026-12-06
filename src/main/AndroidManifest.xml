@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries>
-        <package android:name="dev.pixelos.launchertools" />
-        <package android:name="dev.pixelos.largefolders" />
         <package android:name="com.google.android.apps.nexuslauncher" />
     </queries>
     <application android:label="@string/app_name" android:description="@string/app_description"
@@ -16,7 +14,7 @@
             </intent-filter>
         </activity>
         <provider android:name=".StandaloneLauncherOptions"
-            android:authorities="${applicationId}.docksearch"
+            android:authorities="${applicationId}.folders"
             android:directBootAware="true" android:exported="true"
             android:grantUriPermissions="false" />
     </application>

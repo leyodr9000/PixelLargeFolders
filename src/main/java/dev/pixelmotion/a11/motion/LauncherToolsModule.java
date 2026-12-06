@@ -56,11 +56,7 @@ public final class LauncherToolsModule extends XposedModule {
         } catch (RuntimeException error) {
             log(Log.WARN, TAG, "Launcher reload observer unavailable", error);
         }
-        if (dev.pixelos.controls.BuildConfig.FOLDERS_ONLY) {
-            initializeFolders(app, loader);
-            return;
-        }
-        initializeDock(app, loader);
+        initializeFolders(app, loader);
     }
 
     private void initializeFolders(Application app, ClassLoader loader) {
@@ -86,25 +82,6 @@ public final class LauncherToolsModule extends XposedModule {
             log(Log.INFO, TAG, "Large folder return handoff ready");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             log(Log.WARN, TAG, "Large folder return handoff unavailable", error);
-        }
-    }
-
-    private void initializeDock(Application app, ClassLoader loader) {
-        try {
-            DockSearch.install(this, loader, app);
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-            log(Log.WARN, TAG, "Dock search unavailable", error);
-        }
-        try {
-            if (StandaloneLauncherOptions.taskbarEnabledForLauncher(app)) {
-                var options = LauncherOptions.taskbarForLauncher(app);
-                RecentsDock.install(this, loader, options);
-                if (!options.hideOverviewButtons() && LauncherOptions.smoothOverviewActionsForLauncher(app)) {
-                    PhoneOverviewActions.install(this, loader);
-                }
-            }
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-            log(Log.WARN, TAG, "Overview taskbar unavailable", error);
         }
     }
 

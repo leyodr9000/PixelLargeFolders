@@ -1,5 +1,17 @@
 # 项目记录
 
+## v1.0.0-beta.2
+
+- 彻底删除任务栏、Dock 和普通桌面动画实现，只保留文件夹运行时。
+- 删除对应设置页、配置项、旧包迁移接口和包查询；Provider 使用独立 `.folders` authority。
+- 删除双 flavor，默认只构建 `dev.pixelos.largefolders`，versionCode 2。
+- 共享 Motion 工具缩减为文件夹所需的三个反射方法。
+- 启用 R8 和资源裁剪，显式保留 libxposed 入口、回调和配置记录类。
+- APK 大小从 22,468,395 字节降至 2,223,836 字节（约 2.12 MiB），减少约 90.1%。
+- `assembleRelease --offline`、Release lint、签名和 DEX 内容检查通过；大文件夹入口保留，Dock 类已不存在。尚未进行本版真机手势验证。
+- SHA-256：`ecbed3a4229225306e07e90806db07e802da09fe1cc74443a56827889850a266`。
+- 裁剪前版本保留在 Git 标签 `v1.0.0-beta.1-pretrim`，原 Beta 1 发布包仍可回溯。
+
 ## v1.0.0-beta.1 · 2026-12-06
 
 - 从 Pixel 任务栏与 Dock 拆出独立包 `dev.pixelos.largefolders`，新增独立设置入口。

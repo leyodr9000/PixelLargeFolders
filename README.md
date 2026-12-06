@@ -41,16 +41,16 @@
 需要 JDK 17 和 Android SDK `android-37.0`，使用仓库内的 Gradle Wrapper：
 
 ```sh
-./gradlew assembleFoldersRelease
+./gradlew assembleRelease
 ```
 
 Windows 使用：
 
 ```powershell
-.\gradlew.bat assembleFoldersRelease
+.\gradlew.bat assembleRelease
 ```
 
-未签名 APK 位于 `build/outputs/apk/folders/release/`。日常安装使用 Releases 中的签名 APK。签名密钥不包含在仓库中。
+未签名 APK 位于 `build/outputs/apk/release/`。日常安装使用 Releases 中的签名 APK。签名密钥不包含在仓库中。
 
 ## 当前状态
 
