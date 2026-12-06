@@ -1,11 +1,12 @@
 package dev.pixelmotion.a11.motion;
 
+import android.util.Log;
 import android.view.View;
 import java.util.List;
 
 /** Keeps the last app in a large folder a normal single-cell workspace icon. */
 final class FolderSingleItem {
-    private static final ThreadLocal<Replacement> REPLACEMENT = new ThreadLocal<>();
+    private static final ThreadLocal<Object> REPLACEMENT = new ThreadLocal<>();
 
     private FolderSingleItem() {}
 
@@ -20,9 +21,13 @@ final class FolderSingleItem {
         var spanX = Motion.field(item, "spanX");
         var spanY = Motion.field(item, "spanY");
         var container = Motion.field(item, "container");
-        var layoutManager = Motion.load("com.android.launcher3.WorkspaceLayoutManager", loader);
-        var bind = Motion.method(layoutManager, "addInScreenFromBind", View.class, item);
+        var cellLayout = Motion.load("com.android.launcher3.CellLayout", loader);
         var params = Motion.load("com.android.launcher3.celllayout.CellLayoutLayoutParams", loader);
+        var add = Motion.method(cellLayout, "addViewToCellLayout", View.class, int.class, params, boolean.class);
+        var cellX = Motion.field(params, "mCellX");
+        var cellY = Motion.field(params, "mCellY");
+        var tmpX = Motion.field(params, "mTmpCellX");
+        var tmpY = Motion.field(params, "mTmpCellY");
         var horizontalSpan = Motion.field(params, "cellHSpan");
         var verticalSpan = Motion.field(params, "cellVSpan");
         var temporary = Motion.field(params, "useTmpCoords");
@@ -40,11 +45,11 @@ final class FolderSingleItem {
                 if (!(entries instanceof List<?> items) || items.size() != 1
                         || !workspaceItem.isInstance(items.get(0))) return;
                 Object finalItem = items.get(0);
-                Replacement previous = REPLACEMENT.get();
+                Object previous = REPLACEMENT.get();
                 call.setObjectExtra("singleItemScope", new Scope(previous));
                 spanX.setInt(finalItem, 1);
                 spanY.setInt(finalItem, 1);
-                REPLACEMENT.set(new Replacement(folderInfo, finalItem));
+                REPLACEMENT.set(finalItem);
                 // Leave the folder dimensions intact until native removeItem has
                 // cleared every cell occupied by the original large folder.
             }
@@ -56,45 +61,33 @@ final class FolderSingleItem {
             }
         });
 
-        LauncherHooks.hook(bind, new LauncherHooks.Callback() {
+        LauncherHooks.hook(add, new LauncherHooks.Callback() {
             @Override protected void before(Call call) throws ReflectiveOperationException {
-                Replacement current = REPLACEMENT.get();
-                if (current == null || call.args[1] != current.folderInfo()
-                        || !(call.args[0] instanceof View view)) return;
-                // The database move has already assigned the final app's workspace
-                // position. Bind that actual app, never the removed folder's geometry.
-                call.setObjectExtra("finalAppBind", Boolean.TRUE);
-                call.args[1] = current.finalItem();
-                Object layout = view.getLayoutParams();
-                if (params.isInstance(layout)) {
-                    horizontalSpan.setInt(layout, 1);
-                    verticalSpan.setInt(layout, 1);
-                    temporary.setBoolean(layout, false);
-                    locked.setBoolean(layout, true);
-                }
-                view.setTranslationX(0f);
-                view.setTranslationY(0f);
-                view.requestLayout();
+                Object finalItem = REPLACEMENT.get();
+                View view = (View) call.args[0];
+                if (finalItem == null || view.getTag() != finalItem) return;
+                Object layout = call.args[2];
+                // The bind helper has already mapped the original folder anchor to this
+                // page. Normalize the actual params before CellLayout marks occupancy.
+                horizontalSpan.setInt(layout, 1);
+                verticalSpan.setInt(layout, 1);
+                temporary.setBoolean(layout, false);
+                locked.setBoolean(layout, true);
+                int x = cellX.getInt(layout);
+                int y = cellY.getInt(layout);
+                tmpX.setInt(layout, x);
+                tmpY.setInt(layout, y);
+                call.setObjectExtra("finalAppCell", "(" + x + ", " + y + ")");
             }
 
-            @Override protected void after(Call call) throws ReflectiveOperationException {
-                if (call.getObjectExtra("finalAppBind") != Boolean.TRUE) return;
-                View view = (View) call.args[0];
-                Object layout = view.getLayoutParams();
-                if (!call.hasThrowable() && params.isInstance(layout) && workspaceItem.isInstance(call.args[1])) {
-                    horizontalSpan.setInt(layout, 1);
-                    verticalSpan.setInt(layout, 1);
-                    temporary.setBoolean(layout, false);
-                    locked.setBoolean(layout, true);
-                    Motion.field(params, "mTmpCellX").setInt(layout, Motion.field(params, "mCellX").getInt(layout));
-                    Motion.field(params, "mTmpCellY").setInt(layout, Motion.field(params, "mCellY").getInt(layout));
-                    view.requestLayout();
-                    if (view.getParent() instanceof android.view.ViewGroup parent) parent.requestLayout();
+            @Override protected void after(Call call) {
+                if (call.getObjectExtra("finalAppCell") instanceof String cell) {
+                    Log.i("PixelLauncherTools", "Final folder app 1x1 at " + cell
+                            + (Boolean.TRUE.equals(call.getResult()) ? " added" : " rejected"));
                 }
             }
         });
     }
 
-    private record Replacement(Object folderInfo, Object finalItem) {}
-    private record Scope(Replacement previous) {}
+    private record Scope(Object previous) {}
 }
