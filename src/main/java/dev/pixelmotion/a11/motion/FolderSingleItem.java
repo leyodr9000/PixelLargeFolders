@@ -60,11 +60,11 @@ final class FolderSingleItem {
             @Override protected void before(Call call) throws ReflectiveOperationException {
                 Replacement current = REPLACEMENT.get();
                 if (current == null || call.args[1] != current.folderInfo()
-                        || !(call.args[0] instanceof View view) || view.getTag() != current.finalItem()) return;
-                // Pixel 907 passes FolderInfo, not finalItem, to addInScreenFromBind.
-                // Its spans therefore control the new view even though its tag is the app.
-                int oldX = spanX.getInt(current.folderInfo());
-                int oldY = spanY.getInt(current.folderInfo());
+                        || !(call.args[0] instanceof View view)) return;
+                // The database move has already assigned the final app's workspace
+                // position. Bind that actual app, never the removed folder's geometry.
+                call.setObjectExtra("finalAppBind", Boolean.TRUE);
+                call.args[1] = current.finalItem();
                 Object layout = view.getLayoutParams();
                 if (params.isInstance(layout)) {
                     horizontalSpan.setInt(layout, 1);
@@ -72,17 +72,25 @@ final class FolderSingleItem {
                     temporary.setBoolean(layout, false);
                     locked.setBoolean(layout, true);
                 }
-                call.setObjectExtra("folderSpan", new int[]{oldX, oldY});
-                spanX.setInt(current.folderInfo(), 1);
-                spanY.setInt(current.folderInfo(), 1);
+                view.setTranslationX(0f);
+                view.setTranslationY(0f);
+                view.requestLayout();
             }
 
             @Override protected void after(Call call) throws ReflectiveOperationException {
-                if (!(call.getObjectExtra("folderSpan") instanceof int[] original)) return;
-                // FolderInfo is already removed, but keep its old identity for native
-                // listeners/stats. Only the placed app and its layout remain 1x1.
-                spanX.setInt(call.args[1], original[0]);
-                spanY.setInt(call.args[1], original[1]);
+                if (call.getObjectExtra("finalAppBind") != Boolean.TRUE) return;
+                View view = (View) call.args[0];
+                Object layout = view.getLayoutParams();
+                if (!call.hasThrowable() && params.isInstance(layout) && workspaceItem.isInstance(call.args[1])) {
+                    horizontalSpan.setInt(layout, 1);
+                    verticalSpan.setInt(layout, 1);
+                    temporary.setBoolean(layout, false);
+                    locked.setBoolean(layout, true);
+                    Motion.field(params, "mTmpCellX").setInt(layout, Motion.field(params, "mCellX").getInt(layout));
+                    Motion.field(params, "mTmpCellY").setInt(layout, Motion.field(params, "mCellY").getInt(layout));
+                    view.requestLayout();
+                    if (view.getParent() instanceof android.view.ViewGroup parent) parent.requestLayout();
+                }
             }
         });
     }
