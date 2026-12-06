@@ -1,0 +1,146 @@
+package dev.pixelos.controls.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import dev.pixelos.controls.StandaloneLauncherOptions
+import dev.pixelos.controls.StandaloneLauncherOptions.LargeFolderAppearance
+import dev.pixelos.controls.StandaloneLauncherOptions.LargeFolderOpenStyle
+import java.util.Locale
+
+@Composable
+internal fun LargeFolderOptions() {
+    val context = LocalContext.current
+    var options by remember(context) { mutableStateOf(StandaloneLauncherOptions.largeFolderAppearance(context)) }
+    var openStyle by remember(context) { mutableStateOf(StandaloneLauncherOptions.largeFolderOpenStyle(context)) }
+    var choosingColor by rememberSaveable { mutableStateOf(false) }
+    var enteringColor by rememberSaveable { mutableStateOf(false) }
+    var hex by rememberSaveable { mutableStateOf("") }
+
+    fun save(value: LargeFolderAppearance) {
+        options = value
+        StandaloneLauncherOptions.saveLargeFolderAppearance(context, value)
+    }
+
+    fun saveColor(color: Int) = save(LargeFolderAppearance(color, options.opacity(), options.iconScale(), options.blur()))
+
+    fun saveOpen(radius: Int = openStyle.cornerDp(),
+                 iconScale: Int = openStyle.iconScale(), blur: Int = openStyle.blur()) {
+        val style = LargeFolderOpenStyle(radius, iconScale, blur)
+        StandaloneLauncherOptions.saveLargeFolderOpenStyle(context, style)
+        openStyle = style
+    }
+
+    GroupTitle("桌面预览")
+    SettingsGroup {
+        SettingRow(
+            "背景颜色",
+            if (options.color() == LargeFolderAppearance.THEME_COLOR) "跟随桌面主题" else hexLabel(options.color()),
+            onClick = { choosingColor = true },
+            trailing = { ColorSwatch(options.color()) }
+        )
+        SliderRow(
+            "背景不透明度", value = options.opacity(), range = 0..100, unit = "%",
+            valueLabel = { if (it == 0) "全透明" else "$it%" }
+        ) { save(LargeFolderAppearance(options.color(), it, options.iconScale(), options.blur())) }
+        SliderRow("桌面背景模糊", value = options.blur(), range = 0..100, unit = "%") {
+            save(LargeFolderAppearance(options.color(), options.opacity(), options.iconScale(), it))
+        }
+        SliderRow("预览图标大小", value = options.iconScale(), unit = "%",
+            range = LargeFolderAppearance.MIN_ICON_SCALE..LargeFolderAppearance.MAX_ICON_SCALE
+        ) { save(LargeFolderAppearance(options.color(), options.opacity(), it, options.blur())) }
+        SettingRow("恢复默认外观", onClick = { save(LargeFolderAppearance.DEFAULT) })
+    }
+    GroupTitle("展开后的文件夹")
+    SettingsGroup {
+        SliderRow("展开面板圆角", value = openStyle.cornerDp(), range = 0..40, unit = " dp") { saveOpen(radius = it) }
+        SliderRow("展开图标大小", value = openStyle.iconScale(), range = 60..125, unit = "%") { saveOpen(iconScale = it) }
+        SliderRow("展开背景模糊", value = openStyle.blur(), range = 0..100, unit = "%") { saveOpen(blur = it) }
+    }
+
+    if (choosingColor) {
+        AlertDialog(
+            onDismissRequest = { choosingColor = false },
+            title = { Text("背景颜色") },
+            text = {
+                Column {
+                    for ((title, color) in listOf(
+                        "跟随桌面主题" to LargeFolderAppearance.THEME_COLOR,
+                        "浅色" to 0xfffafafa.toInt(),
+                        "深色" to 0xff202124.toInt()
+                    )) {
+                        SettingRow(title, onClick = {
+                            saveColor(color)
+                            choosingColor = false
+                        }, leading = { ColorSwatch(color) },
+                            trailing = { RadioButton(selected = color == options.color(), onClick = null) })
+                    }
+                    SettingRow("自定义颜色", "输入 RGB 十六进制色值", onClick = {
+                        hex = if (options.color() == LargeFolderAppearance.THEME_COLOR) "" else hexLabel(options.color())
+                        choosingColor = false
+                        enteringColor = true
+                    })
+                }
+            },
+            confirmButton = { TextButton(onClick = { choosingColor = false }) { Text("关闭") } }
+        )
+    }
+
+    if (enteringColor) {
+        val digits = hex.trim().removePrefix("#")
+        val rgb = digits.takeIf { it.length == 6 && it.all { digit -> digit.digitToIntOrNull(16) != null } }
+            ?.toIntOrNull(16)
+        AlertDialog(
+            onDismissRequest = { enteringColor = false },
+            title = { Text("自定义背景颜色") },
+            text = {
+                OutlinedTextField(
+                    value = hex,
+                    onValueChange = { hex = it.take(9) },
+                    label = { Text("RGB 色值") },
+                    placeholder = { Text("#A8C7FA") },
+                    singleLine = true,
+                    isError = hex.isNotBlank() && rgb == null,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters)
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = rgb != null, onClick = {
+                    rgb?.let { saveColor(it or 0xff000000.toInt()) }
+                    enteringColor = false
+                }) { Text("确定") }
+            },
+            dismissButton = { TextButton(onClick = { enteringColor = false }) { Text("取消") } }
+        )
+    }
+}
+
+@Composable
+private fun ColorSwatch(color: Int) {
+    val fill = if (color == LargeFolderAppearance.THEME_COLOR) MaterialTheme.colorScheme.surfaceContainerHighest else Color(color)
+    Box(Modifier.size(23.dp).background(fill, CircleShape)
+        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
+}
+
+private fun hexLabel(color: Int): String = String.format(Locale.ROOT, "#%06X", color and 0xffffff)
