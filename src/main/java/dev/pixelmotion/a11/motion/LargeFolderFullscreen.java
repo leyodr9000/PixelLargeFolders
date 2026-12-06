@@ -64,6 +64,17 @@ final class LargeFolderFullscreen {
         var position = Motion.method(launcher, "updateOpenFolderPosition", int[].class, Rect.class, int.class,
                 int.class);
 
+        var nameTask = Motion.load(LAUNCHER + "folder.Folder$$ExternalSyntheticLambda19", loader);
+        var nameTaskKind = Motion.field(nameTask, "c");
+        var nameTaskFolder = Motion.field(nameTask, "e");
+        LauncherHooks.hook(Motion.method(nameTask, "run"), new LauncherHooks.Callback() {
+            @Override protected void before(Call call) throws ReflectiveOperationException {
+                // Pixel posts case 4 to hide a footer title measured too narrow.
+                // Our title lives at the top and must remain editable.
+                if (nameTaskKind.getInt(call.thisObject) == 4
+                        && OPEN.containsKey(nameTaskFolder.get(call.thisObject))) call.setResult(null);
+            }
+        });
         var labels = new FolderLabels(loader);
         var readingOrder = Motion.method(folderType, "getIconsInReadingOrder");
         hookItemScale(loader, labels);
@@ -73,7 +84,7 @@ final class LargeFolderFullscreen {
                 View folder = (View) call.thisObject;
                 var folderIcon = (FrameLayout) icon.get(folder);
                 if (folderIcon == null || LargeFolders.preview(folderIcon) == null
-                        || activeDrag.getBoolean(folder) || OPEN.containsKey(folder)) return;
+                        || OPEN.containsKey(folder)) return;
                 var style = StandaloneLauncherOptions.largeFolderOpenStyleForLauncher(app);
                 Object controller = activity.get(folder);
                 if (!launcher.isInstance(controller)) return;
@@ -102,6 +113,7 @@ final class LargeFolderFullscreen {
                     finish(folder, session);
                     return;
                 }
+                session.styleTitle((TextView) name.get(folder));
                 for (Object child : (List<?>) readingOrder.invoke(folder)) labels.apply(child, session);
             }
         });
@@ -437,8 +449,15 @@ final class LargeFolderFullscreen {
 
         void styleTitle(TextView title) {
             footer.setAlpha(1f);
+            footer.setVisibility(View.VISIBLE);
             title.setAlpha(1f);
-            labels.put(title, new LabelStyle(title.getTextColors(), title.getCompoundDrawablePadding(), () -> {}));
+            title.setVisibility(View.VISIBLE);
+            title.setHint(LargeFolders.label(title, "未命名文件夹", "Unnamed folder"));
+            title.setHintTextColor((textColor & 0x00FFFFFF) | 0x99000000);
+            var titleLayout = title.getLayoutParams();
+            titleLayout.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            title.setLayoutParams(titleLayout);
+            labels.putIfAbsent(title, new LabelStyle(title.getTextColors(), title.getCompoundDrawablePadding(), () -> {}));
             title.setTextColor(textColor);
         }
 

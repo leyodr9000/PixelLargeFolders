@@ -66,7 +66,8 @@ final class FolderItemMorph extends Drawable {
         var openedIcons = new java.util.HashMap<Integer, View>();
         for (Object child : folderItems) {
             if (!(child instanceof View view) || !iconBounds.getDeclaringClass().isInstance(view)
-                    || view.getTag() == null) continue;
+                    || view.getTag() == null || !view.isAttachedToWindow()
+                    || view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0f) continue;
             openedIcons.put(itemId.getInt(view.getTag()), view);
         }
         for (View source : preview.animationIcons()) {

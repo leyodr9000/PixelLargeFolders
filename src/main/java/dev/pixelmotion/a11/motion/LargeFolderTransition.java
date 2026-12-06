@@ -72,7 +72,7 @@ final class LargeFolderTransition {
             @Override protected void before(Call call) throws ReflectiveOperationException {
                 boolean opening = (boolean) call.args[0];
                 View folder = (View) folderField.get(call.thisObject);
-                if (folder == null || activeDrag.getBoolean(folder)) return;
+                if (folder == null) return;
                 var full = LargeFolderFullscreen.forFolder(folder);
                 if (!opening && (folder.getWidth() == 0 || folder.getHeight() == 0)) return;
                 var icon = (FrameLayout) iconField.get(folder);

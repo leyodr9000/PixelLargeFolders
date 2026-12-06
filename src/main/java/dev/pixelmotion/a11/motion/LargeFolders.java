@@ -221,6 +221,38 @@ final class LargeFolders {
                 }
             }
         });
+        var backgrounds = new WeakHashMap<Object, java.lang.ref.WeakReference<LargeFolderPreview>>();
+        var nativeBackground = Motion.field(folderIconClass, "mBackground");
+        var previewBackground = nativeBackground.getType();
+        LauncherHooks.hook(Motion.method(folderIconClass, "dispatchDraw", android.graphics.Canvas.class),
+                new LauncherHooks.Callback() {
+            @Override protected void before(Call call) throws ReflectiveOperationException {
+                var preview = preview((FrameLayout) call.thisObject);
+                if (preview != null) backgrounds.put(nativeBackground.get(call.thisObject),
+                        new java.lang.ref.WeakReference<>(preview));
+            }
+        });
+        var suppressCompact = new LauncherHooks.Callback() {
+            @Override protected void before(Call call) {
+                var ref = backgrounds.get(call.thisObject);
+                if (ref != null && ref.get() != null) call.setResult(null);
+            }
+        };
+        LauncherHooks.hook(Motion.method(previewBackground, "drawBackground", android.graphics.Canvas.class), suppressCompact);
+        LauncherHooks.hook(Motion.method(previewBackground, "drawLeaveBehind", android.graphics.Canvas.class, int.class), suppressCompact);
+        LauncherHooks.hook(Motion.method(previewBackground, "animateToAccept", cellLayoutClass, int.class, int.class),
+                new LauncherHooks.Callback() {
+            @Override protected void after(Call call) {
+                var ref = backgrounds.get(call.thisObject);
+                if (ref != null && ref.get() != null) ref.get().setAcceptingDrop(true);
+            }
+        });
+        LauncherHooks.hook(Motion.method(previewBackground, "animateToRest"), new LauncherHooks.Callback() {
+            @Override protected void after(Call call) {
+                var ref = backgrounds.get(call.thisObject);
+                if (ref != null && ref.get() != null) ref.get().setAcceptingDrop(false);
+            }
+        });
         hookFolderLoad(loader, folder);
         hookPopup(loader);
         LauncherHooks.hook(inflate, new LauncherHooks.Callback() {

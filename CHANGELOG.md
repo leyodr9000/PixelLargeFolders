@@ -1,5 +1,19 @@
 # 项目记录
 
+## v1.0.1-beta.3 · 2026-12-07
+
+按用户要求保留并依次修复六项：
+
+1. 再次丢标题：当前截图证实应用名存在而标题隐藏。Pixel Folder.onSizeChanged 会 post Lambda19 case 4 将标题设 GONE；定制顶部标题拦截该回调，并恢复可见及整行宽度。
+2. 单应用解散：原生 LauncherDelegate$1 将旧 FolderInfo 传入 addInScreenFromBind，跨度被剩余应用继承。FolderSingleItem 在原生清空旧占格后仅在绑定作用域把跨度归一到 1×1，保留坐标与数据库流程。
+3. 未命名提示：顶部沿用原生可编辑名称输入框，空名称时显示 hint「未命名文件夹」，不将提示写成实际名称。
+4. 小圆命中反馈：限定大文件夹身份，抑制 PreviewBackground.drawBackground/drawLeaveBehind 的普通小圆；accept/rest 仍由原生管理，自定义预览显示面板描边。
+5. 悬停拖入撤回闪小文件夹：拖动不再绕过定制面板 morph 和展开 Session。
+6. 直接拖出闪小文件夹：同样走面板形变，忽略未附着、隐藏、零 alpha 的拖拽项，保留 Pixel close/drop 清理。
+
+离线构建和 Release lint、签名通过，已安装版本码 11 并核对安装 SHA-256：`f2cf77c93eeaa429d892453d5d487b79fc00c768eec304b49e1af69ebce33df1`。没有代替用户操作桌面；六项交互结果待重载后复测，不宣称视觉已通过。回退基线标签 `v1.0.1-beta.2-before-drag-lifecycle`。
+
+
 ## v1.0.1-beta.2 · 2026-12-07
 
 - 用户从展开文件夹拖出应用后，当前及其他文件夹出现标题/应用名称隐藏；已读取当前设备日志与版本，未见相应 Java 异常。

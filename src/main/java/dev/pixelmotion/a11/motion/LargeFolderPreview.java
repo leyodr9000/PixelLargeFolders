@@ -305,6 +305,14 @@ final class LargeFolderPreview extends ViewGroup {
         view.layout(left, top, left + size, top + size);
     }
 
+    private boolean acceptingDrop;
+
+    void setAcceptingDrop(boolean accepting) {
+        if (acceptingDrop == accepting) return;
+        acceptingDrop = accepting;
+        invalidate();
+    }
+
     @Override protected void onDraw(Canvas canvas) {
         if (dragPreview != null) return;
         super.onDraw(canvas);
@@ -314,6 +322,15 @@ final class LargeFolderPreview extends ViewGroup {
         backdropBlur.draw(canvas, panel, radius, blurRadius, color);
         paint.setColor(color);
         canvas.drawRoundRect(panel, radius, radius, paint);
+        if (acceptingDrop) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(2));
+            paint.setColor(withAlpha(accent, 210));
+            var outline = new RectF(panel);
+            outline.inset(dp(1), dp(1));
+            canvas.drawRoundRect(outline, radius, radius, paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
         if (showOverflow) {
             paint.setColor(emptySlotColor());
             boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;

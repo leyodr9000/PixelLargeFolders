@@ -73,6 +73,11 @@ public final class LauncherToolsModule extends XposedModule {
             log(Log.WARN, TAG, "Large folder fullscreen unavailable", error);
         }
         try {
+            FolderSingleItem.install(loader);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            log(Log.WARN, TAG, "Single item folder replacement unavailable", error);
+        }
+        try {
             FolderAppReturn.install(loader);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             log(Log.WARN, TAG, "Large folder app return target unavailable", error);
