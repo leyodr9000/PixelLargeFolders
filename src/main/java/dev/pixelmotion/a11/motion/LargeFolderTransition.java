@@ -102,7 +102,7 @@ final class LargeFolderTransition {
                 for (Object entry : folderItems) {
                     if (!bubble.isInstance(entry)) continue;
                     Object track = getLabelAlpha.invoke(entry);
-                    if (track != null) labels.add(new LabelAlpha(track, labelAlphaValue.getFloat(track)));
+                    if (track != null) labels.add(new LabelAlpha(track, 1f));
                 }
                 FolderItemMorph items = null;
                 try {
@@ -237,6 +237,7 @@ final class LargeFolderTransition {
                 folder.setScaleY(scaleY);
                 folder.setAlpha(startAlpha);
                 if (items != null) items.finish();
+                if (opening && full != null) full.revealLabels(folder);
                 for (LabelAlpha label : labels) labelProperty.setValue(label.track(), label.original());
                 preview.setVisibility(opening ? View.INVISIBLE : View.VISIBLE);
                 preview.setAlpha(1f);

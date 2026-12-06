@@ -197,6 +197,30 @@ final class LargeFolders {
                 }
             }
         });
+        var childrenField = Motion.field(cellLayoutClass, "mShortcutsAndWidgets");
+        var childAtCell = Motion.method(childrenField.getType(), "getChildAt", int.class, int.class);
+        LauncherHooks.hook(Motion.method(cellLayoutClass, "getDistanceFromWorkspaceCellVisualCenter",
+                float.class, float.class, int[].class), new LauncherHooks.Callback() {
+            @Override protected void after(Call call) throws ReflectiveOperationException {
+                if (call.hasThrowable()) return;
+                int[] cell = (int[]) call.args[2];
+                if (cell == null || cell.length < 2 || cell[0] < 0 || cell[1] < 0) return;
+                Object child = childAtCell.invoke(childrenField.get(call.thisObject), cell[0], cell[1]);
+                if (!(child instanceof FrameLayout icon)) return;
+                LargeFolderPreview preview = preview(icon);
+                if (preview == null || !icon.isShown()) return;
+                Rect panel = new Rect();
+                if (!preview.copyPanelBounds(panel)) return;
+                // The input point is local to CellLayout, including overview transforms.
+                // Map the actual preview panel through its ancestors into the same space.
+                ((ViewGroup) call.thisObject).offsetDescendantRectToMyCoords(icon, panel);
+                float x = (float) call.args[0];
+                float y = (float) call.args[1];
+                if (x >= panel.left && x < panel.right && y >= panel.top && y < panel.bottom) {
+                    call.setResult(0f);
+                }
+            }
+        });
         hookFolderLoad(loader, folder);
         hookPopup(loader);
         LauncherHooks.hook(inflate, new LauncherHooks.Callback() {

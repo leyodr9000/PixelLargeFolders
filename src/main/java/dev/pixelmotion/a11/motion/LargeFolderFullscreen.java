@@ -303,7 +303,7 @@ final class LargeFolderFullscreen {
             TextView text = (TextView) view;
             Object alpha = textAlpha.get(text);
             if (alpha != null && !session.labels.containsKey(text)) {
-                float original = alphaValue.getFloat(alpha);
+                float original = 1f;
                 var colors = (ColorStateList) baseColors.get(text);
                 if (colors == null) colors = ColorStateList.valueOf(baseColor.getInt(text));
                 session.labels.put(text, new LabelStyle(colors, text.getCompoundDrawablePadding(), () -> {
@@ -404,7 +404,40 @@ final class LargeFolderFullscreen {
             labels.clear();
         }
 
+        void revealLabels(View folder) {
+            footer.setAlpha(1f);
+            restoreTextAlpha(folder);
+        }
+
+        private void restoreTextAlpha(View view) {
+            if (view instanceof TextView text) {
+                text.setAlpha(1f);
+                try {
+                    Class<?> bubble = Motion.load(LAUNCHER + "BubbleTextView", view.getClass().getClassLoader());
+                    if (bubble.isInstance(view)) {
+                        Object alpha = Motion.field(bubble, "mTextAlpha").get(view);
+                        Motion.method(alpha.getClass(), "updateValue", float.class).invoke(alpha, 1f);
+                        Object track = Motion.method(bubble, "getFloatingViewTextAlpha").invoke(view);
+                        @SuppressWarnings("unchecked")
+                        var property = (android.util.FloatProperty<Object>) Motion.field(
+                                Motion.load(LAUNCHER + "util.MultiPropertyFactory", view.getClass().getClassLoader()),
+                                "MULTI_PROPERTY_VALUE").get(null);
+                        property.setValue(track, 1f);
+                        if (android.text.TextUtils.isEmpty(text.getText()) && text.getTag() != null) {
+                            var item = Motion.load(LAUNCHER + "model.data.ItemInfo", view.getClass().getClassLoader());
+                            if (item.isInstance(text.getTag())) text.setText((CharSequence) Motion.field(item, "title").get(text.getTag()));
+                        }
+                    }
+                } catch (ReflectiveOperationException error) { LargeFolders.report(error); }
+            }
+            if (view instanceof ViewGroup group) {
+                for (int i = 0; i < group.getChildCount(); i++) restoreTextAlpha(group.getChildAt(i));
+            }
+        }
+
         void styleTitle(TextView title) {
+            footer.setAlpha(1f);
+            title.setAlpha(1f);
             labels.put(title, new LabelStyle(title.getTextColors(), title.getCompoundDrawablePadding(), () -> {}));
             title.setTextColor(textColor);
         }
