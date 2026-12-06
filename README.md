@@ -1,49 +1,61 @@
 # Pixel 大文件夹
 
-适用于 PixelOS Android 17（API 37）、Pixel Launcher 907 的独立 LSPosed 模块。使用 libxposed API 102。当前发布为 Beta，真机区域模糊和双模块共存仍待验证。
+为 Pixel Launcher 提供大文件夹、可调背景和文件夹动画的独立 LSPosed 模块。
+
+[下载 APK](https://github.com/leyodr9000/PixelLargeFolders/releases) · [更新记录](CHANGELOG.md)
 
 ## 功能
 
-- 桌面大文件夹支持九宫格、横排、竖排预览和圆点拖动改尺寸。
-- 预览底色、背景不透明度、图标大小可调。
-- 新增桌面文件夹底板模糊 0–100%，与底色透明度独立。
-- 展开固定为全屏模式，保留展开圆角、图标大小和展开背景模糊设置。
-- 包含文件夹展开/收起、预览图标重排和应用返回图标的适配。
+- **大文件夹预览**：支持九宫格、横排、竖排，点预览中的大图标直接启动应用。
+- **拖动调整大小**：使用圆点手柄调整尺寸，实时预览面板变化，图标随布局平滑重排。
+- **自定义背景**：设置背景颜色和不透明度。
+- **背景模糊**：桌面文件夹底板模糊程度可调，范围 0–100%，与不透明度分别控制。
+- **全屏展开**：固定全屏展开，可调面板圆角、展开图标大小和展开背景模糊。
+- **文件夹动画**：适配展开、收起和应用返回图标的过渡。
 
-## 从「Pixel 任务栏与 Dock」升级
+## 使用要求
 
-1. 先安装本次附带的 `PixelLauncherTools-Dock-v1.2.8.apk`，覆盖原应用。新版只接管最近任务栏与 Dock，不再安装文件夹钩子。
-2. 安装 `PixelLargeFolders-v1.0.0-beta.1.apk`。新包名为 `dev.pixelos.largefolders`，设置入口为「Pixel 大文件夹」。
-3. 在 LSPosed 启用「Pixel 大文件夹」，仅勾选 Pixel 启动器（`com.google.android.apps.nexuslauncher`）。Dock 模块可继续启用。
-4. 打开「Pixel 大文件夹」后会尝试从同签名 Dock 新版导入旧颜色、透明度和图标等设置。桌面文件夹的位置和内容仍保存在 Pixel Launcher。
-5. 点击「重载桌面」，首次启用可按提示授予 Root。旧的合并版应先更新，避免两模块重复接管文件夹。
+- PixelOS Android 17（API 37）。
+- Pixel Launcher 907，包名 `com.google.android.apps.nexuslauncher`。
+- 支持 libxposed API 102 的 LSPosed 环境。
 
-## 模糊说明
+当前主要适配手机竖屏。其他 Android 版本和启动器版本尚未适配。
 
-底板使用 Android 的原生区域背景模糊，在圆角范围内处理壁纸等位于 Launcher 窗口下方的内容。不同 ROM 的窗口合成可能影响结果。系统关闭跨窗口模糊时会退回半透明底色；拖动、淡出、隐藏时暂停区域模糊，避免残留。它不会模糊应用图标或同一 Launcher 窗口里的其他视图。
+## 安装与启用
 
-默认桌面底板模糊为 0%，保留原有透明度。测试模糊时建议降低背景不透明度，对比 0% 与 100%。展开背景模糊是另一个设置。
+1. 从 [Releases](https://github.com/leyodr9000/PixelLargeFolders/releases) 下载并安装 `PixelLargeFolders` APK。
+2. 在 LSPosed 中启用「Pixel 大文件夹」，作用域仅勾选 **Pixel 启动器**。
+3. 打开「Pixel 大文件夹」调整外观，然后点击「重载桌面」。首次启用时，重载功能可按提示使用 Root。
+4. 在桌面长按文件夹，选择放大或调整大小。
+
+模块包名：`dev.pixelos.largefolders`。文件夹内容与桌面位置仍由 Pixel Launcher 保存。
+
+## 背景调节
+
+「背景不透明度」控制底色的覆盖程度；「桌面背景模糊」控制底板后方壁纸的模糊程度。降低不透明度后，更容易观察模糊差异。桌面底板模糊默认 0%，可自行增加。
+
+区域模糊依赖系统的窗口合成支持。系统关闭跨窗口模糊时，底板保留半透明底色。拖动、淡出和隐藏期间暂停区域模糊，避免残留。展开背景模糊可在展开设置中单独调整。
 
 ## 构建
 
-需要 JDK 17、Android SDK `android-37.0`。无须私有签名密钥即可构建未签名 APK：
+需要 JDK 17 和 Android SDK `android-37.0`，使用仓库内的 Gradle Wrapper：
 
 ```sh
-./gradlew assembleFoldersRelease assembleDockRelease
+./gradlew assembleFoldersRelease
 ```
 
-Windows 使用 `gradlew.bat`。两个产物分别位于 `build/outputs/apk/folders/release/` 和 `build/outputs/apk/dock/release/`。日常安装使用 Release 中的签名 APK。仓库不包含私有签名密钥。
+Windows 使用：
 
-## 验证范围
+```powershell
+.\gradlew.bat assembleFoldersRelease
+```
 
-双版本离线构建、Release lint、APK 签名和包名/版本/应用名检查已通过。当前连接的模拟器为 API 35，无法安装仅支持 API 37 的模块；PixelOS 真机暂未连接，因此首个独立版以 Beta 发布。详见 [CHANGELOG](CHANGELOG.md)。
+未签名 APK 位于 `build/outputs/apk/folders/release/`。日常安装使用 Releases 中的签名 APK。签名密钥不包含在仓库中。
 
-## 回退
+## 当前状态
 
-保留原合并版与本地基线。若需回到合并版，先在 LSPosed 禁用独立「Pixel 大文件夹」，再使用合并版。不要同时启用两套文件夹钩子。模块界面配置与 Pixel Launcher 数据分开保存，不应清除启动器数据。
+首发为 Beta。已通过源码构建、Release lint、APK 签名和应用身份检查；独立版的区域模糊及动画仍需 PixelOS 真机进一步验证。
 
-## 来源和许可
+## 许可证
 
-基于 [PixelLauncherTools](https://github.com/leyodr9000/PixelLauncherTools) 拆分，保留 Apache-2.0 许可证和原项目归属。Flyme 用于交互行为参考，仓库不附带 Flyme APK、反编译产物或厂商资源。
-
-[LICENSE](LICENSE) · [NOTICE](NOTICE)
+采用 [Apache License 2.0](LICENSE)，第三方代码归属见 [NOTICE](NOTICE)。
