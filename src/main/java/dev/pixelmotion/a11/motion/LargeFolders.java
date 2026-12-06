@@ -187,6 +187,16 @@ final class LargeFolders {
                 }
             }
         });
+        var nativeFolder = Motion.load(LAUNCHER + "folder.Folder", loader);
+        var sourceIcon = Motion.field(nativeFolder, "mFolderIcon");
+        LauncherHooks.hook(Motion.method(nativeFolder, "reapplyItemInfo"), new LauncherHooks.Callback() {
+            @Override protected void after(Call call) throws ReflectiveOperationException {
+                if (!call.hasThrowable() && sourceIcon.get(call.thisObject) instanceof FrameLayout icon
+                        && preview(icon) != null) {
+                    refreshSafely(icon);
+                }
+            }
+        });
         hookFolderLoad(loader, folder);
         hookPopup(loader);
         LauncherHooks.hook(inflate, new LauncherHooks.Callback() {
@@ -556,6 +566,22 @@ final class LargeFolders {
             bubble.setFocusable(false);
         }
         return bubble;
+    }
+
+    void refreshPreviewTheme(LargeFolderPreview preview) {
+        try {
+            for (View icon : preview.animationIcons()) {
+                if (workspaceItemClass.isInstance(icon.getTag())) {
+                    applyWorkspaceItem.invoke(icon, icon.getTag());
+                    ((TextView) icon).setText(null);
+                    verifyHighRes.invoke(icon);
+                }
+            }
+            preview.requestLayout();
+            preview.invalidate();
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            report(error);
+        }
     }
 
     void verifyPreviewIcon(View icon) throws ReflectiveOperationException {

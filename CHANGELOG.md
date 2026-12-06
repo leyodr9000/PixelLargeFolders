@@ -1,5 +1,13 @@
 # 项目记录
 
+## v1.0.0-beta.5 · 2026-12-07
+
+- 用户反馈深色切回浅色后，桌面预览图标仍旧为深色，展开时才刷新并闪变。
+- 检查 Pixel Launcher 907：原生通过 Folder.reapplyItemInfo() 将文件夹内容标为需重新绑定，定制预览此前只监听 onItemsChanged，未接入该刷新路径。
+- 新增原生 reapplyItemInfo 通知同步重绑预览；预览收到 Configuration 变化时，以当前 Context 对已有图标重新 applyFromWorkspaceItem 并 verifyHighRes，同时更新底色和强调色。图标名称继续隐藏，原生展开页标签不受影响。
+- 修复前源码标签为 `v1.0.0-beta.4-before-theme-refresh`。视觉效果需用户深浅往返切换后复测。
+
+
 ## v1.0.0-beta.4 · 2026-12-07
 
 - 抓取到多次 Launcher 主线程崩溃：`Folder.closeComplete → ViewGroup.removeView → removeFromArray` 空指针。原始 crash buffer 已保存于本地 build 目录，不上传设备日志。

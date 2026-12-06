@@ -39,8 +39,8 @@ final class LargeFolderPreview extends ViewGroup {
     private final View resizeHandle;
     private final View[] icons = new View[9];
     private final View[] smallIcons = new View[4];
-    private final int surface;
-    private final int accent;
+    private int surface;
+    private int accent;
     private final int touchSlop;
     private final int homeIcon;
     private final int homeColumns;
@@ -164,6 +164,18 @@ final class LargeFolderPreview extends ViewGroup {
         }
         requestLayout();
         invalidate();
+    }
+
+    @Override protected void onConfigurationChanged(android.content.res.Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        surface = resolveColor(android.R.attr.colorBackground, Color.DKGRAY);
+        accent = resolveColor(android.R.attr.colorAccent, Color.LTGRAY);
+        if (resizeHandle.getBackground() instanceof RippleDrawable ripple) {
+            ripple.setColor(ColorStateList.valueOf(accent));
+        }
+        // Recreate the native icon drawables with the current context, before opening
+        // can copy the preview glyphs into the morph animation.
+        hooks.refreshPreviewTheme(this);
     }
 
     @Override protected void onDetachedFromWindow() {
