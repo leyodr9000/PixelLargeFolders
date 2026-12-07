@@ -1,12 +1,18 @@
 package dev.pixelos.controls.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -20,12 +26,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.pixelos.controls.R
 import dev.pixelos.controls.StandaloneLauncherOptions
 import dev.pixelos.controls.StandaloneLauncherOptions.LargeFolderAppearance
+import dev.pixelos.controls.StandaloneLauncherOptions.LargeFolderLayout
 import dev.pixelos.controls.StandaloneLauncherOptions.LargeFolderOpenStyle
 import java.util.Locale
 
@@ -34,6 +47,8 @@ internal fun LargeFolderOptions() {
     val context = LocalContext.current
     var options by remember(context) { mutableStateOf(StandaloneLauncherOptions.largeFolderAppearance(context)) }
     var openStyle by remember(context) { mutableStateOf(StandaloneLauncherOptions.largeFolderOpenStyle(context)) }
+    var layout by remember(context) { mutableStateOf(StandaloneLauncherOptions.largeFolderLayout(context)) }
+    var choosingLayout by rememberSaveable { mutableStateOf(false) }
     var choosingColor by rememberSaveable { mutableStateOf(false) }
     var enteringColor by rememberSaveable { mutableStateOf(false) }
     var hex by rememberSaveable { mutableStateOf("") }
@@ -54,6 +69,11 @@ internal fun LargeFolderOptions() {
 
     GroupTitle("桌面预览")
     SettingsGroup {
+        SettingRow(
+            stringResource(R.string.large_folder_layout_title),
+            stringResource(layout.labelRes()),
+            onClick = { choosingLayout = true }
+        )
         SettingRow(
             "背景颜色",
             if (options.color() == LargeFolderAppearance.THEME_COLOR) "跟随桌面主题" else hexLabel(options.color()),
@@ -76,6 +96,45 @@ internal fun LargeFolderOptions() {
     SettingsGroup {
         SliderRow("展开面板圆角", value = openStyle.cornerDp(), range = 0..40, unit = " dp") { saveOpen(radius = it) }
         SliderRow("展开图标大小", value = openStyle.iconScale(), range = 60..125, unit = "%") { saveOpen(iconScale = it) }
+    }
+
+    if (choosingLayout) {
+        AlertDialog(
+            onDismissRequest = { choosingLayout = false },
+            title = { Text(stringResource(R.string.large_folder_layout_title)) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(stringResource(R.string.large_folder_layout_description),
+                        style = MaterialTheme.typography.bodyMedium)
+                    SettingsGroup(Modifier.selectableGroup()) {
+                        for (choice in LargeFolderLayout.values()) {
+                            val selected = choice == layout
+                            SettingRow(
+                                title = stringResource(choice.labelRes()),
+                                selected = selected,
+                                leading = { LayoutPreview(choice, selected) },
+                                trailing = { RadioButton(selected = selected, onClick = null) },
+                                onClick = {
+                                    if (!selected) {
+                                        StandaloneLauncherOptions.saveLargeFolderLayout(context, choice)
+                                        layout = choice
+                                    }
+                                    choosingLayout = false
+                                }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { choosingLayout = false }) {
+                    Text(stringResource(R.string.large_folder_layout_close))
+                }
+            }
+        )
     }
 
     if (choosingColor) {
@@ -132,6 +191,56 @@ internal fun LargeFolderOptions() {
             },
             dismissButton = { TextButton(onClick = { enteringColor = false }) { Text("取消") } }
         )
+    }
+}
+
+private fun LargeFolderLayout.labelRes() = when (this) {
+    LargeFolderLayout.DEFAULT -> R.string.large_folder_layout_default
+    LargeFolderLayout.COLOROS -> R.string.large_folder_layout_coloros
+    LargeFolderLayout.HYPEROS -> R.string.large_folder_layout_hyperos
+}
+
+@Composable
+private fun LayoutPreview(layout: LargeFolderLayout, selected: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val panelColor = if (selected) colors.primaryContainer else colors.surfaceContainerHighest
+    val tileColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
+    Canvas(Modifier.size(36.dp).background(panelColor, RoundedCornerShape(10.dp))) {
+        val inset = 5.dp.toPx()
+        val gap = 2.dp.toPx()
+        val extent = size.width - 2 * inset
+
+        fun tile(x: Float, y: Float, edge: Float) {
+            val left = if (layoutDirection == LayoutDirection.Rtl) size.width - x - edge else x
+            drawRoundRect(tileColor, Offset(left, y), Size(edge, edge), CornerRadius(edge * 0.25f))
+        }
+
+        val columns = if (layout == LargeFolderLayout.HYPEROS) 2 else 3
+        val pitch = (extent + gap) / columns
+        fun gridTile(column: Int, row: Int, span: Int = 1) {
+            tile(inset + column * pitch, inset + row * pitch, span * pitch - gap)
+        }
+
+        when (layout) {
+            LargeFolderLayout.DEFAULT -> {
+                for (row in 0..2) for (column in 0..2) gridTile(column, row)
+            }
+            LargeFolderLayout.COLOROS -> {
+                gridTile(0, 0, span = 2)
+                for (row in 0..1) gridTile(2, row)
+                for (column in 0..2) gridTile(column, 2)
+            }
+            LargeFolderLayout.HYPEROS -> {
+                gridTile(0, 0)
+                gridTile(1, 0)
+                gridTile(0, 1)
+                val groupStart = inset + pitch
+                val miniPitch = (pitch - gap / 2f) / 2f
+                for (row in 0..1) for (column in 0..1) {
+                    tile(groupStart + column * miniPitch, groupStart + row * miniPitch, miniPitch - gap / 2f)
+                }
+            }
+        }
     }
 }
 

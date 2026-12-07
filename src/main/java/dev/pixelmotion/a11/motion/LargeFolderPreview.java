@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 final class LargeFolderPreview extends ViewGroup {
+    static final int OVERFLOW_CAPACITY = 4;
     private static final int MAX_BACKDROP_BLUR_DP = 32;
 
     private final LargeFolders hooks;
@@ -32,26 +33,29 @@ final class LargeFolderPreview extends ViewGroup {
     private final TextView label;
     private final int captionHeight;
     private final FrameLayout.LayoutParams originalLabel;
+    private int originalLabelPaddingTop;
+    private boolean originalLabelCentering;
+    private int labelBottomInset;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF panel = new RectF();
-    private final RectF overflowBounds = new RectF();
     private final View overflow;
     private final View resizeHandle;
-    private final View[] icons = new View[9];
-    private final View[] smallIcons = new View[4];
+    private final View[] icons = new View[LargeFolderSize.SUPER_WIDE.capacity()];
+    private final View[] smallIcons = new View[OVERFLOW_CAPACITY];
+    private final FolderPreviewGeometry.Slot[] miniSlots = new FolderPreviewGeometry.Slot[smallIcons.length];
     private int surface;
     private int accent;
     private final int touchSlop;
     private final int homeIcon;
     private final int homeColumns;
-    private float miniOffset;
-    private float miniTileSize;
+    private int directCount;
     private final OnBackInvokedCallback exitResize = () -> finishResize();
     private LargeFolderSize size;
     private FolderResizePreview dragPreview;
     private ViewParent touchParent;
     private boolean showOverflow;
     private boolean resizing;
+    private boolean committingResize;
     private OnBackInvokedDispatcher backDispatcher;
     private float dragX;
     private float dragY;
@@ -64,14 +68,7 @@ final class LargeFolderPreview extends ViewGroup {
         this.homeIcon = homeIcon;
         this.homeColumns = homeColumns;
         originalLabel = new FrameLayout.LayoutParams((FrameLayout.LayoutParams) label.getLayoutParams());
-        var caption = new FrameLayout.LayoutParams(originalLabel);
         captionHeight = Math.max(dp(21), label.getLineHeight() + dp(5));
-        caption.width = LayoutParams.MATCH_PARENT;
-        caption.height = captionHeight;
-        caption.topMargin = 0;
-        caption.bottomMargin = dp(2);
-        caption.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        label.setLayoutParams(caption);
         surface = resolveColor(android.R.attr.colorBackground, Color.DKGRAY);
         accent = resolveColor(android.R.attr.colorAccent, Color.LTGRAY);
         touchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
@@ -96,8 +93,30 @@ final class LargeFolderPreview extends ViewGroup {
         addView(resizeHandle);
     }
 
-    void restoreLabel() {
+    void prepareLabel() throws ReflectiveOperationException {
+        originalLabelCentering = hooks.setLabelCentering(label, false);
+        originalLabelPaddingTop = label.getPaddingTop();
+        label.setPaddingRelative(label.getPaddingStart(), 0, label.getPaddingEnd(), label.getPaddingBottom());
+        var caption = new FrameLayout.LayoutParams(originalLabel);
+        caption.width = LayoutParams.MATCH_PARENT;
+        caption.height = captionHeight;
+        caption.topMargin = 0;
+        caption.bottomMargin = 0;
+        caption.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        label.setLayoutParams(caption);
+    }
+
+    void restoreLabel() throws ReflectiveOperationException {
+        hooks.setLabelCentering(label, originalLabelCentering);
+        label.setPaddingRelative(label.getPaddingStart(), originalLabelPaddingTop, label.getPaddingEnd(),
+                label.getPaddingBottom());
         label.setLayoutParams(originalLabel);
+    }
+
+    void positionLabel(int top, int height) {
+        var caption = (FrameLayout.LayoutParams) label.getLayoutParams();
+        caption.topMargin = top - folder.getPaddingTop();
+        labelBottomInset = height - top;
     }
 
     boolean copyPanelBounds(Rect bounds) {
@@ -132,9 +151,9 @@ final class LargeFolderPreview extends ViewGroup {
     }
 
     void bind(LargeFolderSize size, List<?> items) throws ReflectiveOperationException {
-        if (this.size != size && resizing) finishResize();
+        if (this.size != size && resizing && !committingResize) finishResize();
         this.size = size;
-        int directCount = size.directCount(items.size());
+        directCount = FolderPreviewGeometry.directCount(size, hooks.previewLayout(), items.size());
         showOverflow = directCount < items.size();
         bindIcons(icons, items, 0, directCount, true);
         bindIcons(smallIcons, items, directCount, showOverflow ? Math.min(4, items.size() - directCount) : 0,
@@ -232,32 +251,24 @@ final class LargeFolderPreview extends ViewGroup {
         if (size == null) return;
         setPanelBounds(panel, size, getWidth(), getHeight());
         if (panel.isEmpty()) return;
-        float panelWidth = panel.width();
-        float panelHeight = panel.height();
         var geometry = previewGeometry(size, panel);
-        int iconSize = Math.round(geometry.diameter());
         boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
-        for (int i = 0; i < size.capacity(); i++) {
-            int column = i % size.columns();
-            if (rtl) column = size.columns() - 1 - column;
-            float cx = panel.left + geometry.centerX(panelWidth, size.columns(), column);
-            float cy = panel.top + geometry.centerY(panelHeight, size.rows(), i / size.columns());
-            if (i == size.capacity() - 1 && showOverflow) {
-                layoutOverflow(cx, cy, iconSize, geometry);
-            } else if (icons[i] != null) {
-                layoutIcon(icons[i], cx, cy, iconSize);
-            }
+        for (int i = 0; i < directCount; i++) {
+            if (icons[i] != null) layoutIcon(icons[i], geometry.slot(i, rtl));
         }
+        if (showOverflow) layoutOverflow(geometry, rtl);
         if (resizing && touchParent == null) {
             int handleSize = dp(44);
-            layoutCentered(resizeHandle, panel.right - dp(13), panel.bottom - dp(13), handleSize);
+            float handleX = hooks.isWorkspaceMirrored(folder) ? panel.left + dp(13) : panel.right - dp(13);
+            layoutCentered(resizeHandle, handleX, panel.bottom - dp(13), handleSize);
         }
     }
 
     void setPanelBounds(RectF bounds, LargeFolderSize shape, int viewWidth, int viewHeight) {
         int gutter = dp(5);
+        int bottomInset = Math.max(gutter + captionHeight, labelBottomInset + dp(2));
         float width = viewWidth - 2f * gutter;
-        float height = viewHeight - 2f * gutter - captionHeight;
+        float height = viewHeight - gutter - bottomInset;
         if (width < 1 || height < 1) {
             bounds.setEmpty();
             return;
@@ -265,36 +276,36 @@ final class LargeFolderPreview extends ViewGroup {
         float panelWidth = shape.width() == 1 ? Math.min(homeIcon, width) : width;
         float panelHeight = shape.height() == 1 ? Math.min(homeIcon, height) : height;
         float panelLeft = (viewWidth - panelWidth) / 2f;
-        float panelBottom = viewHeight - gutter - captionHeight;
+        float panelBottom = viewHeight - bottomInset;
         bounds.set(panelLeft, panelBottom - panelHeight, panelLeft + panelWidth, panelBottom);
     }
 
     FolderPreviewGeometry previewGeometry(LargeFolderSize shape, RectF bounds) {
-        return FolderPreviewGeometry.fit(shape, bounds.width(), bounds.height(), homeIcon, homeColumns,
-                hooks.appearance().iconScale());
+        return FolderPreviewGeometry.fit(shape, hooks.previewLayout(), bounds.width(), bounds.height(),
+                homeIcon, homeColumns, hooks.appearance().iconScale());
     }
 
     int emptySlotColor() {
         return withAlpha(accent, Math.round(57f * hooks.appearance().opacity() / 100f));
     }
 
-    private void layoutOverflow(float cx, float cy, int size, FolderPreviewGeometry geometry) {
-        layoutCentered(overflow, cx, cy, size);
-        overflowBounds.set(overflow.getLeft(), overflow.getTop(), overflow.getRight(), overflow.getBottom());
-        miniOffset = geometry.miniOffset();
-        miniTileSize = geometry.miniDiameter();
-        int smallSize = Math.max(1, Math.round(miniTileSize));
-        boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+    void refreshLayoutStyle() {
+        if (size == LargeFolderSize.SQUARE) hooks.refreshSafely(folder);
+    }
+
+    private void layoutOverflow(FolderPreviewGeometry geometry, boolean rtl) {
+        var group = geometry.slot(directCount, rtl);
+        layoutCentered(overflow, panel.left + group.x(), panel.top + group.y(), Math.round(group.diameter()));
         for (int i = 0; i < smallIcons.length; i++) {
-            View icon = smallIcons[i];
-            if (icon == null) continue;
-            layoutIcon(icon, cx + miniX(i, rtl), cy + (i < 2 ? -miniOffset : miniOffset), smallSize);
+            miniSlots[i] = geometry.miniSlot(group, i, rtl);
+            if (smallIcons[i] != null) layoutIcon(smallIcons[i], miniSlots[i]);
         }
     }
 
-    private void layoutIcon(View icon, float cx, float cy, int size) {
+    private void layoutIcon(View icon, FolderPreviewGeometry.Slot slot) {
+        int size = Math.max(1, Math.round(slot.diameter()));
         hooks.setIconSize(icon, size);
-        layoutCentered(icon, cx, cy, size);
+        layoutCentered(icon, panel.left + slot.x(), panel.top + slot.y(), size);
     }
 
     private static void layoutCentered(View view, float cx, float cy, int size) {
@@ -333,20 +344,16 @@ final class LargeFolderPreview extends ViewGroup {
         }
         if (showOverflow) {
             paint.setColor(emptySlotColor());
-            boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
-            float miniRadius = miniTileSize * 0.19f;
-            float half = miniTileSize / 2f;
             for (int i = 0; i < smallIcons.length; i++) {
-                if (smallIcons[i] != null) continue;
-                float x = overflowBounds.centerX() + miniX(i, rtl);
-                float y = overflowBounds.centerY() + (i < 2 ? -miniOffset : miniOffset);
+                var slot = miniSlots[i];
+                if (smallIcons[i] != null || slot == null) continue;
+                float half = slot.diameter() / 2f;
+                float miniRadius = slot.diameter() * 0.19f;
+                float x = panel.left + slot.x();
+                float y = panel.top + slot.y();
                 canvas.drawRoundRect(x - half, y - half, x + half, y + half, miniRadius, miniRadius, paint);
             }
         }
-    }
-
-    private float miniX(int index, boolean rtl) {
-        return ((index & 1) == 0) == rtl ? miniOffset : -miniOffset;
     }
 
     @Override protected void dispatchDraw(Canvas canvas) {
@@ -367,7 +374,7 @@ final class LargeFolderPreview extends ViewGroup {
     }
 
     private boolean resizeTouch(View handle, MotionEvent event) {
-        if (!resizing) return true;
+        if (!resizing || committingResize) return true;
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN -> {
                 dragX = event.getRawX();
@@ -406,17 +413,27 @@ final class LargeFolderPreview extends ViewGroup {
         return true;
     }
 
+    void holdResizePreview() {
+        committingResize = true;
+        releaseResizeTouch();
+    }
+
     private void endResizeTouch() {
+        committingResize = false;
         if (dragPreview != null) {
             dragPreview.detach();
             dragPreview = null;
         }
+        releaseResizeTouch();
+        invalidate();
+    }
+
+    private void releaseResizeTouch() {
         resizeHandle.setPressed(false);
         if (touchParent != null) {
             touchParent.requestDisallowInterceptTouchEvent(false);
             touchParent = null;
         }
-        invalidate();
     }
 
     void drawSizeLabel(Canvas canvas, RectF bounds, float gripX, float gripY, String label) {

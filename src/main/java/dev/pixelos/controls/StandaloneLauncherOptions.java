@@ -18,6 +18,25 @@ public final class StandaloneLauncherOptions extends LauncherOptions {
     private static final String FOLDER_RADIUS = "folder_radius";
     private static final String FOLDER_OPEN_ICON_SCALE = "folder_open_icon_scale";
     private static final String FOLDER_BLUR = "folder_blur";
+    private static final String LARGE_FOLDER_LAYOUT = "large_folder_layout";
+
+    public enum LargeFolderLayout {
+        DEFAULT("default"),
+        COLOROS("coloros"),
+        HYPEROS("hyperos");
+
+        private final String value;
+
+        LargeFolderLayout(String value) {
+            this.value = value;
+        }
+
+        private static LargeFolderLayout fromValue(String value) {
+            if (COLOROS.value.equals(value)) return COLOROS;
+            if (HYPEROS.value.equals(value)) return HYPEROS;
+            return DEFAULT;
+        }
+    }
 
     public record LargeFolderAppearance(int color, int opacity, int iconScale, int blur) {
         public static final int THEME_COLOR = 0;
@@ -67,14 +86,28 @@ public final class StandaloneLauncherOptions extends LauncherOptions {
         context.getContentResolver().notifyChange(LARGE_FOLDER_URI, null);
     }
 
-    public static LargeFolderAppearance largeFolderAppearanceForLauncher(Context context) {
+    public record LargeFolderPreviewSettings(LargeFolderAppearance appearance, LargeFolderLayout layout) { }
+
+    public static LargeFolderLayout largeFolderLayout(Context context) {
+        return LargeFolderLayout.fromValue(settings(context).getString(
+                LARGE_FOLDER_LAYOUT, LargeFolderLayout.DEFAULT.value));
+    }
+
+    public static void saveLargeFolderLayout(Context context, LargeFolderLayout layout) {
+        settings(context).edit().putString(LARGE_FOLDER_LAYOUT, layout.value).apply();
+        context.getContentResolver().notifyChange(LARGE_FOLDER_URI, null);
+    }
+
+    public static LargeFolderPreviewSettings largeFolderPreviewSettingsForLauncher(Context context) {
         Bundle answer = context.getContentResolver().call(LARGE_FOLDER_URI, "large_folder", null, null);
         var defaults = LargeFolderAppearance.DEFAULT;
-        return answer == null ? defaults
-                : new LargeFolderAppearance(answer.getInt(FOLDER_COLOR, defaults.color()),
-                        answer.getInt(FOLDER_OPACITY, defaults.opacity()),
-                        answer.getInt(FOLDER_ICON_SCALE, defaults.iconScale()),
-                        answer.getInt(FOLDER_PREVIEW_BLUR, defaults.blur()));
+        if (answer == null) return new LargeFolderPreviewSettings(defaults, LargeFolderLayout.DEFAULT);
+        var appearance = new LargeFolderAppearance(answer.getInt(FOLDER_COLOR, defaults.color()),
+                answer.getInt(FOLDER_OPACITY, defaults.opacity()),
+                answer.getInt(FOLDER_ICON_SCALE, defaults.iconScale()),
+                answer.getInt(FOLDER_PREVIEW_BLUR, defaults.blur()));
+        return new LargeFolderPreviewSettings(appearance,
+                LargeFolderLayout.fromValue(answer.getString(LARGE_FOLDER_LAYOUT)));
     }
 
     public static LargeFolderOpenStyle largeFolderOpenStyle(Context context) {
@@ -111,6 +144,7 @@ public final class StandaloneLauncherOptions extends LauncherOptions {
         answer.putInt(FOLDER_OPACITY, appearance.opacity());
         answer.putInt(FOLDER_ICON_SCALE, appearance.iconScale());
         answer.putInt(FOLDER_PREVIEW_BLUR, appearance.blur());
+        answer.putString(LARGE_FOLDER_LAYOUT, largeFolderLayout(context).value);
         answer.putInt(FOLDER_RADIUS, openStyle.cornerDp());
         answer.putInt(FOLDER_OPEN_ICON_SCALE, openStyle.iconScale());
         answer.putInt(FOLDER_BLUR, openStyle.blur());

@@ -6,12 +6,14 @@ record LargeFolderSize(int width, int height, int columns, int rows) {
     static final LargeFolderSize TALL = new LargeFolderSize(1, 2, 1, 3);
     static final LargeFolderSize WIDE = new LargeFolderSize(2, 1, 3, 1);
     static final LargeFolderSize SQUARE = new LargeFolderSize(2, 2, 3, 3);
+    static final LargeFolderSize SUPER_WIDE = new LargeFolderSize(4, 2, 6, 3);
 
     static LargeFolderSize forSpan(int width, int height) {
         if (width == 1 && height == 1) return COMPACT;
         if (width == 1 && height == 2) return TALL;
         if (width == 2 && height == 1) return WIDE;
         if (width == 2 && height == 2) return SQUARE;
+        if (width == 4 && height == 2) return SUPER_WIDE;
         return null;
     }
 

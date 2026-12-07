@@ -3,6 +3,7 @@ package dev.pixelos.controls.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,8 +24,9 @@ fun GroupTitle(title: String) {
 }
 
 @Composable
-fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
+fun SettingsGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)),
+        verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
 }
 
 @Composable
@@ -46,16 +48,28 @@ fun SliderRow(title: String, subtitle: String? = null, value: Int, range: IntRan
 
 @Composable
 fun SettingRow(title: String, subtitle: String? = null, onClick: (() -> Unit)? = null,
-               leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
+               leading: (@Composable () -> Unit)? = null, selected: Boolean? = null,
+               trailing: (@Composable () -> Unit)? = null) {
+    val colors = MaterialTheme.colorScheme
+    val action = when {
+        onClick == null -> Modifier
+        selected != null -> Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick)
+        else -> Modifier.clickable(role = Role.Button, onClick = onClick)
+    }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp))
-        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-        .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+        .background(if (selected == true) colors.secondaryContainer else colors.surfaceContainerLow)
+        .then(action)
         .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         leading?.invoke()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val titleColor = when (selected) {
+                true -> colors.onSecondaryContainer
+                false -> colors.onSurface
+                null -> LocalContentColor.current
+            }
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, color = titleColor)
+            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
         trailing?.invoke()
     }

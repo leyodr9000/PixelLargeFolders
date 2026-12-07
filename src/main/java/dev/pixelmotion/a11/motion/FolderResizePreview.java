@@ -18,7 +18,8 @@ import java.util.List;
 final class FolderResizePreview extends Drawable {
     private static final LargeFolderSize COMPACT_PREVIEW = new LargeFolderSize(1, 1, 2, 2);
     private static final int REFLOW_MS = 400;
-    private static final int MINI_SLOTS = 4;
+    private static final float SUPER_WIDE_ENTER = 0.55f;
+    private static final float SUPER_WIDE_EXIT = 0.45f;
     private static final PathInterpolator REFLOW_CURVE = new PathInterpolator(0.27f, 0f, 0f, 1f);
     private final LargeFolderPreview preview;
     private final View layer;
@@ -32,6 +33,7 @@ final class FolderResizePreview extends Drawable {
     private final boolean rtl;
     private final RectF small = new RectF();
     private final RectF large = new RectF();
+    private final RectF superWide = new RectF();
     private final RectF panel = new RectF();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Slot[] startSlots;
@@ -42,7 +44,7 @@ final class FolderResizePreview extends Drawable {
 
     FolderResizePreview(LargeFolderPreview preview, View layer, Rect position, float scale,
             LargeFolderSize from, List<Drawable> glyphs, int cellWidth, int cellHeight, Point border,
-            boolean mirrored) {
+            boolean mirrored, boolean canExpandToSuperWide) {
         this.preview = preview;
         this.layer = layer;
         this.position = position;
@@ -53,7 +55,7 @@ final class FolderResizePreview extends Drawable {
         this.cellHeight = cellHeight;
         this.mirrored = mirrored;
         rtl = preview.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-        startSlots = new Slot[glyphs.size() + MINI_SLOTS];
+        startSlots = new Slot[glyphs.size() + LargeFolderPreview.OVERFLOW_CAPACITY];
         targetSlots = new Slot[startSlots.length];
         reflow.setDuration(REFLOW_MS);
         reflow.setInterpolator(REFLOW_CURVE);
@@ -65,18 +67,27 @@ final class FolderResizePreview extends Drawable {
         int pitchY = cellHeight + border.y;
         int smallWidth = preview.getWidth() - (from.width() - 1) * pitchX;
         int smallHeight = preview.getHeight() - (from.height() - 1) * pitchY;
-        preview.setPanelBounds(small, LargeFolderSize.COMPACT, smallWidth, smallHeight);
-        preview.setPanelBounds(large, LargeFolderSize.SQUARE, smallWidth + pitchX, smallHeight + pitchY);
-        if (mirrored) {
-            small.offset((from.width() - 1) * pitchX, 0f);
-            large.offset((from.width() - 2) * pitchX, 0f);
+        setPanelBounds(small, LargeFolderSize.COMPACT, smallWidth, smallHeight, pitchX, pitchY);
+        setPanelBounds(large, LargeFolderSize.SQUARE, smallWidth, smallHeight, pitchX, pitchY);
+        if (from == LargeFolderSize.SUPER_WIDE || (from == LargeFolderSize.SQUARE && canExpandToSuperWide)) {
+            setPanelBounds(superWide, LargeFolderSize.SUPER_WIDE, smallWidth, smallHeight, pitchX, pitchY);
         }
-        int padding = preview.dp(34);
-        setBounds(position.left + (int) Math.floor(Math.min(small.left, large.left) * scale) - padding,
-                position.top + (int) Math.floor(Math.min(small.top, large.top) * scale) - padding,
-                position.left + (int) Math.ceil(Math.max(small.right, large.right) * scale) + padding,
-                position.top + (int) Math.ceil(Math.max(small.bottom, large.bottom) * scale) + padding);
+        RectF bounds = new RectF(small);
+        bounds.union(large);
+        bounds.union(superWide);
+        int padding = (int) Math.ceil(preview.dp(34) * Math.max(1f, scale));
+        setBounds(position.left + (int) Math.floor(bounds.left * scale) - padding,
+                position.top + (int) Math.floor(bounds.top * scale) - padding,
+                position.left + (int) Math.ceil(bounds.right * scale) + padding,
+                position.top + (int) Math.ceil(bounds.bottom * scale) + padding);
         update(0f, 0f);
+    }
+
+    private void setPanelBounds(RectF bounds, LargeFolderSize shape, int smallWidth, int smallHeight,
+            int pitchX, int pitchY) {
+        preview.setPanelBounds(bounds, shape, smallWidth + (shape.width() - 1) * pitchX,
+                smallHeight + (shape.height() - 1) * pitchY);
+        if (mirrored) bounds.offset((from.width() - shape.width()) * pitchX, 0f);
     }
 
     void attach() {
@@ -93,17 +104,29 @@ final class FolderResizePreview extends Drawable {
         float dy = rawDy / scale;
         float travelX = mirrored ? small.left - large.left : large.right - small.right;
         float travelY = large.bottom - small.bottom;
-        float x = Math.clamp(from.width() - 1f + dx / Math.max(1f, travelX), 0f, 1f);
-        float y = Math.clamp(from.height() - 1f + dy / Math.max(1f, travelY), 0f, 1f);
-        var next = from.dragged(dx, dy, cellWidth * 0.23f, cellHeight * 0.23f);
+        boolean fromSuperWide = from == LargeFolderSize.SUPER_WIDE;
+        float x = fromSuperWide ? 1f : Math.clamp(from.width() - 1f + dx / Math.max(1f, travelX), 0f, 1f);
+        float y = fromSuperWide ? 1f : Math.clamp(from.height() - 1f + dy / Math.max(1f, travelY), 0f, 1f);
+        var next = fromSuperWide ? LargeFolderSize.SQUARE
+                : from.dragged(dx, dy, cellWidth * 0.23f, cellHeight * 0.23f);
+        float expansion = 0f;
+        if (next == LargeFolderSize.SQUARE && !superWide.isEmpty()) {
+            float travel = mirrored ? large.left - superWide.left : superWide.right - large.right;
+            expansion = Math.clamp((fromSuperWide ? 1f : 0f) + dx / Math.max(1f, travel), 0f, 1f);
+            // Hysteresis across the midway point keeps a small reversal from flipping the grid again.
+            float threshold = target == LargeFolderSize.SUPER_WIDE ? SUPER_WIDE_EXIT : SUPER_WIDE_ENTER;
+            if (expansion >= threshold) next = LargeFolderSize.SUPER_WIDE;
+        }
         boolean retarget = target != null && next != target;
         if (retarget) {
             reflow.cancel();
             // Preserve what was on screen, including partially visible glyphs, when the drag reverses.
             for (int i = 0; i < startSlots.length; i++) startSlots[i] = currentSlot(i);
         }
-        panel.set(lerp(small.left, large.left, x), lerp(small.top, large.top, y),
-                lerp(small.right, large.right, x), lerp(small.bottom, large.bottom, y));
+        panel.set(lerp(lerp(small.left, large.left, x), superWide.left, expansion),
+                lerp(lerp(small.top, large.top, y), superWide.top, expansion),
+                lerp(lerp(small.right, large.right, x), superWide.right, expansion),
+                lerp(lerp(small.bottom, large.bottom, y), superWide.bottom, expansion));
         target = next;
         updateTargetSlots();
         if (retarget) {
@@ -120,23 +143,19 @@ final class FolderResizePreview extends Drawable {
         var shape = target == LargeFolderSize.COMPACT ? COMPACT_PREVIEW : target;
         var geometry = preview.previewGeometry(shape, panel);
         int direct = target == LargeFolderSize.COMPACT ? Math.min(glyphs.size(), shape.capacity())
-                : shape.directCount(glyphs.size());
+                : geometry.directCount(glyphs.size());
         boolean overflow = target != LargeFolderSize.COMPACT && direct < glyphs.size();
-        for (int i = 0; i < direct + (overflow ? 1 : 0); i++) {
-            int column = i % shape.columns();
-            if (rtl) column = shape.columns() - 1 - column;
-            float cx = geometry.centerX(panel.width(), shape.columns(), column);
-            float cy = geometry.centerY(panel.height(), shape.rows(), i / shape.columns());
-            if (i < direct) {
-                targetSlots[i] = slot(cx, cy, geometry.diameter());
-                continue;
-            }
-            for (int mini = 0; mini < MINI_SLOTS; mini++) {
-                float miniX = cx + (((mini & 1) == 0) == rtl ? geometry.miniOffset() : -geometry.miniOffset());
-                float miniY = cy + (mini < 2 ? -geometry.miniOffset() : geometry.miniOffset());
+        for (int i = 0; i < direct; i++) {
+            var position = geometry.slot(i, rtl);
+            targetSlots[i] = slot(position.x(), position.y(), position.diameter());
+        }
+        if (overflow) {
+            var group = geometry.slot(direct, rtl);
+            for (int mini = 0; mini < LargeFolderPreview.OVERFLOW_CAPACITY; mini++) {
+                var position = geometry.miniSlot(group, mini, rtl);
                 int index = direct + mini;
                 if (index >= glyphs.size() || glyphs.get(index) == null) index = glyphs.size() + mini;
-                targetSlots[index] = slot(miniX, miniY, geometry.miniDiameter());
+                targetSlots[index] = slot(position.x(), position.y(), position.diameter());
             }
         }
     }
@@ -187,8 +206,9 @@ final class FolderResizePreview extends Drawable {
             }
         }
         canvas.restoreToCount(iconSave);
-        float gripX = panel.right - preview.dp(13);
-        float gripY = panel.bottom - preview.dp(13);
+        int gripInset = preview.dp(13);
+        float gripX = mirrored ? panel.left + gripInset : panel.right - gripInset;
+        float gripY = panel.bottom - gripInset;
         preview.drawResizeDot(canvas, gripX, gripY);
         preview.drawSizeLabel(canvas, panel, gripX, gripY, target.previewLabel());
         canvas.restoreToCount(save);
