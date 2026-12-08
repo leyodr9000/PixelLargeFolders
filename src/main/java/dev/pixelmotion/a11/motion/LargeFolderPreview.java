@@ -39,7 +39,7 @@ final class LargeFolderPreview extends ViewGroup {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF panel = new RectF();
     private final View overflow;
-    private final View resizeHandle;
+    private final View[] resizeHandles = new View[4];
     private final View[] icons = new View[LargeFolderSize.SUPER_WIDE.capacity()];
     private final View[] smallIcons = new View[OVERFLOW_CAPACITY];
     private final FolderPreviewGeometry.Slot[] miniSlots = new FolderPreviewGeometry.Slot[smallIcons.length];
@@ -56,6 +56,7 @@ final class LargeFolderPreview extends ViewGroup {
     private boolean showOverflow;
     private boolean resizing;
     private boolean committingResize;
+    private Float compactIconAlpha;
     private OnBackInvokedDispatcher backDispatcher;
     private float dragX;
     private float dragY;
@@ -86,14 +87,19 @@ final class LargeFolderPreview extends ViewGroup {
         overflow.setOnLongClickListener(view -> hooks.longPress(folder));
         addView(overflow);
 
-        resizeHandle = new View(getContext());
-        resizeHandle.setContentDescription(LargeFolders.label(folder, "拖动以调整大小", "Drag to resize folder"));
-        resizeHandle.setBackground(new RippleDrawable(ColorStateList.valueOf(accent), null,
-                roundedBackground(Color.WHITE, dp(20))));
-        resizeHandle.setOnTouchListener(this::resizeTouch);
-        resizeHandle.setOnClickListener(view -> hooks.showSizes(folder, this));
-        resizeHandle.setVisibility(INVISIBLE);
-        addView(resizeHandle);
+        for (int i = 0; i < resizeHandles.length; i++) {
+            boolean left = i % 2 == 0;
+            boolean top = i < 2;
+            View handle = new View(getContext());
+            handle.setContentDescription(LargeFolders.label(folder, "拖动以调整大小", "Drag to resize folder"));
+            handle.setBackground(new RippleDrawable(ColorStateList.valueOf(accent), null,
+                    roundedBackground(Color.WHITE, dp(20))));
+            handle.setOnTouchListener((view, event) -> resizeTouch(view, event, left, top));
+            handle.setOnClickListener(view -> hooks.showSizes(folder, this));
+            handle.setVisibility(INVISIBLE);
+            addView(handle);
+            resizeHandles[i] = handle;
+        }
     }
 
     void prepareLabel() throws ReflectiveOperationException {
@@ -117,8 +123,10 @@ final class LargeFolderPreview extends ViewGroup {
     }
 
     void positionLabel(int top, int height) {
-        var caption = (FrameLayout.LayoutParams) label.getLayoutParams();
-        caption.topMargin = top - folder.getPaddingTop();
+        if (!isCompactEditor()) {
+            var caption = (FrameLayout.LayoutParams) label.getLayoutParams();
+            caption.topMargin = top - folder.getPaddingTop();
+        }
         labelBottomInset = height - top;
     }
 
@@ -153,9 +161,18 @@ final class LargeFolderPreview extends ViewGroup {
         return dp(17);
     }
 
+    void bindCompactEditor() {
+        size = LargeFolderSize.COMPACT;
+    }
+
+    boolean isCompactEditor() {
+        return size == LargeFolderSize.COMPACT;
+    }
+
     void bind(LargeFolderSize size, List<?> items) throws ReflectiveOperationException {
-        if (this.size != size && resizing && !committingResize) finishResize();
+        boolean finishEditing = this.size != size && resizing && !committingResize;
         this.size = size;
+        if (finishEditing) finishResize();
         directCount = FolderPreviewGeometry.directCount(size, hooks.previewLayout(), items.size());
         showOverflow = directCount < items.size();
         bindIcons(icons, items, 0, directCount, true);
@@ -163,7 +180,7 @@ final class LargeFolderPreview extends ViewGroup {
                 false);
         overflow.setVisibility(showOverflow ? VISIBLE : GONE);
         bringChildToFront(overflow);
-        bringChildToFront(resizeHandle);
+        for (View handle : resizeHandles) bringChildToFront(handle);
         requestLayout();
         invalidate();
     }
@@ -171,7 +188,12 @@ final class LargeFolderPreview extends ViewGroup {
     void setResizing(boolean active) {
         if (active == resizing) return;
         resizing = active;
-        resizeHandle.setVisibility(active ? VISIBLE : INVISIBLE);
+        if (isCompactEditor()) setVisibility(active ? VISIBLE : GONE);
+        int compactHandle = hooks.isWorkspaceMirrored(folder) ? 2 : 3;
+        for (int i = 0; i < resizeHandles.length; i++) {
+            resizeHandles[i].setVisibility(active && (!isCompactEditor() || i == compactHandle)
+                    ? VISIBLE : INVISIBLE);
+        }
         if (active) {
             backDispatcher = findOnBackInvokedDispatcher();
             if (backDispatcher != null) {
@@ -192,8 +214,10 @@ final class LargeFolderPreview extends ViewGroup {
         super.onConfigurationChanged(configuration);
         surface = resolveColor(android.R.attr.colorBackground, Color.DKGRAY);
         accent = resolveColor(android.R.attr.colorAccent, Color.LTGRAY);
-        if (resizeHandle.getBackground() instanceof RippleDrawable ripple) {
-            ripple.setColor(ColorStateList.valueOf(accent));
+        for (View handle : resizeHandles) {
+            if (handle.getBackground() instanceof RippleDrawable ripple) {
+                ripple.setColor(ColorStateList.valueOf(accent));
+            }
         }
         // Recreate the native icon drawables with the current context, before opening
         // can copy the preview glyphs into the morph animation.
@@ -201,7 +225,7 @@ final class LargeFolderPreview extends ViewGroup {
     }
 
     @Override protected void onDetachedFromWindow() {
-        hooks.stopResize(this);
+        hooks.endResize(this);
         backdropBlur.detach();
         super.onDetachedFromWindow();
     }
@@ -254,16 +278,24 @@ final class LargeFolderPreview extends ViewGroup {
         if (size == null) return;
         setPanelBounds(panel, size, getWidth(), getHeight());
         if (panel.isEmpty()) return;
-        var geometry = previewGeometry(size, panel);
-        boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
-        for (int i = 0; i < directCount; i++) {
-            if (icons[i] != null) layoutIcon(icons[i], geometry.slot(i, rtl));
+        if (!isCompactEditor()) {
+            var geometry = previewGeometry(size, panel);
+            boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            for (int i = 0; i < directCount; i++) {
+                if (icons[i] != null) layoutIcon(icons[i], geometry.slot(i, rtl));
+            }
+            if (showOverflow) layoutOverflow(geometry, rtl);
         }
-        if (showOverflow) layoutOverflow(geometry, rtl);
         if (resizing && touchParent == null) {
-            int handleSize = dp(44);
-            float handleX = hooks.isWorkspaceMirrored(folder) ? panel.left + dp(13) : panel.right - dp(13);
-            layoutCentered(resizeHandle, handleX, panel.bottom - dp(13), handleSize);
+            int handleSize = isCompactEditor() ? dp(44)
+                    : Math.min(dp(44), Math.round(Math.min(panel.width(), panel.height()) / 2f));
+            int inset = dp(13);
+            for (int i = 0; i < resizeHandles.length; i++) {
+                if (resizeHandles[i].getVisibility() != VISIBLE) continue;
+                float handleX = i % 2 == 0 ? panel.left + inset : panel.right - inset;
+                float handleY = i < 2 ? panel.top + inset : panel.bottom - inset;
+                layoutCentered(resizeHandles[i], handleX, handleY, handleSize);
+            }
         }
     }
 
@@ -328,7 +360,7 @@ final class LargeFolderPreview extends ViewGroup {
     }
 
     @Override protected void onDraw(Canvas canvas) {
-        if (dragPreview != null) return;
+        if (dragPreview != null || isCompactEditor()) return;
         super.onDraw(canvas);
         int color = backgroundColor();
         float radius = panelRadius();
@@ -363,9 +395,12 @@ final class LargeFolderPreview extends ViewGroup {
         if (dragPreview != null) return;
         super.dispatchDraw(canvas);
         if (resizing) {
-            float cx = (resizeHandle.getLeft() + resizeHandle.getRight()) * 0.5f;
-            float cy = (resizeHandle.getTop() + resizeHandle.getBottom()) * 0.5f;
-            drawResizeDot(canvas, cx, cy);
+            for (View handle : resizeHandles) {
+                if (handle.getVisibility() != VISIBLE) continue;
+                float cx = (handle.getLeft() + handle.getRight()) * 0.5f;
+                float cy = (handle.getTop() + handle.getBottom()) * 0.5f;
+                drawResizeDot(canvas, cx, cy);
+            }
         }
     }
 
@@ -376,7 +411,7 @@ final class LargeFolderPreview extends ViewGroup {
         canvas.drawCircle(cx, cy, dp(4), paint);
     }
 
-    private boolean resizeTouch(View handle, MotionEvent event) {
+    private boolean resizeTouch(View handle, MotionEvent event, boolean left, boolean top) {
         if (!resizing || committingResize) return true;
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN -> {
@@ -392,13 +427,17 @@ final class LargeFolderPreview extends ViewGroup {
                 float dx = event.getRawX() - dragX;
                 float dy = event.getRawY() - dragY;
                 if (dragPreview == null && Math.hypot(dx, dy) > touchSlop) {
-                    dragPreview = hooks.beginDrag(folder, this, size);
+                    dragPreview = hooks.beginDrag(folder, this, size, left, top);
                     if (dragPreview == null) {
                         finishResize();
                         return true;
                     }
                     backdropBlur.hide();
                     dragPreview.attach();
+                    if (isCompactEditor()) {
+                        compactIconAlpha = folder.getAlpha();
+                        folder.setAlpha(0f);
+                    }
                     invalidate();
                 }
                 if (dragPreview == null) {
@@ -427,12 +466,16 @@ final class LargeFolderPreview extends ViewGroup {
             dragPreview.detach();
             dragPreview = null;
         }
+        if (compactIconAlpha != null) {
+            folder.setAlpha(compactIconAlpha);
+            compactIconAlpha = null;
+        }
         releaseResizeTouch();
         invalidate();
     }
 
     private void releaseResizeTouch() {
-        resizeHandle.setPressed(false);
+        for (View handle : resizeHandles) handle.setPressed(false);
         if (touchParent != null) {
             touchParent.requestDisallowInterceptTouchEvent(false);
             touchParent = null;
@@ -441,9 +484,9 @@ final class LargeFolderPreview extends ViewGroup {
 
     void drawSizeLabel(Canvas canvas, RectF bounds, float gripX, float gripY, String label) {
         paint.setTextSize(dp(13));
-        float left = Math.max(bounds.left + dp(3), gripX - dp(46));
-        float top = gripY - dp(30);
         float width = paint.measureText(label) + dp(14);
+        float left = Math.max(bounds.left + dp(3), Math.min(gripX - dp(46), bounds.right - width - dp(3)));
+        float top = Math.max(bounds.top + dp(3), gripY - dp(30));
         paint.setColor(accent);
         canvas.drawRoundRect(left, top, left + width, top + dp(19), dp(7), dp(7), paint);
         paint.setColor(surface);

@@ -240,14 +240,16 @@ final class LargeFolders {
                 new LauncherHooks.Callback() {
             @Override protected void before(Call call) throws ReflectiveOperationException {
                 var preview = preview((FrameLayout) call.thisObject);
-                if (preview != null) backgrounds.put(nativeBackground.get(call.thisObject),
-                        new java.lang.ref.WeakReference<>(preview));
+                Object background = nativeBackground.get(call.thisObject);
+                if (preview == null) backgrounds.remove(background);
+                else backgrounds.put(background, new WeakReference<>(preview));
             }
         });
         var suppressCompact = new LauncherHooks.Callback() {
             @Override protected void before(Call call) {
                 var ref = backgrounds.get(call.thisObject);
-                if (ref != null && ref.get() != null) call.setResult(null);
+                var preview = ref == null ? null : ref.get();
+                if (preview != null && preview.getParent() != null) call.setResult(null);
             }
         };
         LauncherHooks.hook(Motion.method(previewBackground, "drawBackground", android.graphics.Canvas.class), suppressCompact);
@@ -307,7 +309,7 @@ final class LargeFolders {
         LauncherHooks.hook(measure, new LauncherHooks.Callback() {
             @Override protected void after(Call call) throws ReflectiveOperationException {
                 FrameLayout icon = (FrameLayout) call.thisObject;
-                var preview = preview(icon);
+                var preview = attachedPreview(icon);
                 if (call.hasThrowable() || preview == null) return;
                 // The stock folder centers one icon vertically by padding its entire frame.
                 var params = (FrameLayout.LayoutParams) preview.getLayoutParams();
@@ -483,7 +485,7 @@ final class LargeFolders {
                 Object popupView = call.thisObject;
                 var symbols = new IdentityHashMap<Object, FolderAction>();
                 var items = new ArrayList<Object>((List<?>) call.args[0]);
-                var actions = size == LargeFolderSize.COMPACT ? List.of(FolderAction.ENLARGE)
+                var actions = size == LargeFolderSize.COMPACT ? List.of(FolderAction.ENLARGE, FolderAction.RESIZE)
                         : List.of(FolderAction.SHRINK, FolderAction.RESIZE, FolderAction.OPEN);
                 for (FolderAction action : actions) {
                     Object callback = Proxy.newProxyInstance(loader, new Class<?>[] {actionClass},
@@ -565,19 +567,31 @@ final class LargeFolders {
         }
     }
 
-    private void startResize(FrameLayout icon) {
-        var preview = preview(icon);
-        if (preview == null) return;
+    private void startResize(FrameLayout icon) throws ReflectiveOperationException {
+        var preview = attachedPreview(icon);
+        if (preview == null) {
+            if (pageOf(icon) == null || sizeOf(icon) != LargeFolderSize.COMPACT) return;
+            preview = createPreview(icon);
+            preview.bindCompactEditor();
+            attachPreview(icon, preview);
+        }
         var previous = editor.get();
-        if (previous != null && previous != preview) previous.setResizing(false);
+        if (previous != null && previous != preview) stopResize(previous);
         editor = new WeakReference<>(preview);
         preview.setResizing(true);
         Toast.makeText(icon.getContext(),
-                label(icon, "拖动角上的手柄调整大小，点手柄可选尺寸", "Drag or tap the corner handle to resize"),
+                label(icon, "拖动圆点调整对应边，点按可选尺寸", "Drag a corner to resize or tap to pick a size"),
                 Toast.LENGTH_SHORT).show();
     }
 
     void stopResize(LargeFolderPreview preview) {
+        endResize(preview);
+        if (preview.isCompactEditor() && preview.getParent() instanceof FrameLayout icon) {
+            icon.removeView(preview);
+        }
+    }
+
+    void endResize(LargeFolderPreview preview) {
         if (editor.get() == preview) editor.clear();
         preview.setResizing(false);
     }
@@ -611,6 +625,11 @@ final class LargeFolders {
     }
 
     static LargeFolderPreview preview(FrameLayout icon) {
+        var preview = attachedPreview(icon);
+        return preview == null || preview.isCompactEditor() ? null : preview;
+    }
+
+    private static LargeFolderPreview attachedPreview(FrameLayout icon) {
         for (int i = 0; i < icon.getChildCount(); i++) {
             if (icon.getChildAt(i) instanceof LargeFolderPreview preview) return preview;
         }
@@ -627,9 +646,9 @@ final class LargeFolders {
 
     private void refresh(FrameLayout icon) throws ReflectiveOperationException {
         var size = sizeOf(icon);
-        var preview = preview(icon);
+        var preview = attachedPreview(icon);
         if (size == null || size == LargeFolderSize.COMPACT) {
-            if (preview != null) {
+            if (preview != null && !preview.isCompactEditor()) {
                 stopResize(preview);
                 preview.restoreLabel();
                 icon.removeView(preview);
@@ -638,20 +657,30 @@ final class LargeFolders {
             return;
         }
         if (preview == null) {
-            int homeIcon = workspaceIconSize.getInt(workspaceProfile.get(
-                    getDeviceProfile.invoke(folderActivity.get(icon))));
-            Object page = pageOf(icon);
-            preview = new LargeFolderPreview(this, icon, (TextView) folderName.get(icon), homeIcon,
-                    page == null ? 4 : countX.getInt(page));
+            preview = createPreview(icon);
             preview.bind(size, (List<?>) getContents.invoke(icon.getTag()));
             preview.prepareLabel();
-            icon.addView(preview, 0, new FrameLayout.LayoutParams(-1, -1, android.view.Gravity.TOP));
-            previews.add(preview);
+            attachPreview(icon, preview);
         } else {
+            boolean wasCompact = preview.isCompactEditor();
             preview.bind(size, (List<?>) getContents.invoke(icon.getTag()));
+            if (wasCompact) preview.prepareLabel();
         }
         icon.requestLayout();
         icon.invalidate();
+    }
+
+    private LargeFolderPreview createPreview(FrameLayout icon) throws ReflectiveOperationException {
+        int homeIcon = workspaceIconSize.getInt(workspaceProfile.get(
+                getDeviceProfile.invoke(folderActivity.get(icon))));
+        Object page = pageOf(icon);
+        return new LargeFolderPreview(this, icon, (TextView) folderName.get(icon), homeIcon,
+                page == null ? 4 : countX.getInt(page));
+    }
+
+    private void attachPreview(FrameLayout icon, LargeFolderPreview preview) {
+        icon.addView(preview, 0, new FrameLayout.LayoutParams(-1, -1, android.view.Gravity.TOP));
+        previews.add(preview);
     }
 
     boolean setLabelCentering(TextView label, boolean centered) throws ReflectiveOperationException {
@@ -736,7 +765,8 @@ final class LargeFolders {
                 && y + size.height() <= countY.getInt(page);
     }
 
-    FolderResizePreview beginDrag(FrameLayout icon, LargeFolderPreview preview, LargeFolderSize from) {
+    FolderResizePreview beginDrag(FrameLayout icon, LargeFolderPreview preview, LargeFolderSize from,
+            boolean gripLeft, boolean gripTop) {
         try {
             Object page = pageOf(icon);
             if (page == null || editor.get() != preview || sizeOf(icon) != from) return null;
@@ -749,9 +779,13 @@ final class LargeFolders {
             Point border = (Point) cellBorder.get(page);
             boolean mirrored = isWorkspaceMirrored(icon);
             var params = icon.getLayoutParams();
+            int x = cellX.getInt(params);
+            int y = cellY.getInt(params);
+            Rect room = new Rect(x, y, countX.getInt(page) - x - from.width(),
+                    countY.getInt(page) - y - from.height());
             var extra = LargeFolderSize.SUPER_WIDE;
             boolean canExpandToSuperWide = from == LargeFolderSize.SQUARE
-                    && fitsAt(page, extra, cellX.getInt(params), cellY.getInt(params));
+                    && (gripLeft != mirrored ? room.left : room.right) >= extra.width() - from.width();
             int capacity = from == extra || canExpandToSuperWide ? extra.capacity() : LargeFolderSize.SQUARE.capacity();
             int glyphLimit = capacity - 1 + LargeFolderPreview.OVERFLOW_CAPACITY;
             var glyphs = new ArrayList<Drawable>();
@@ -763,16 +797,17 @@ final class LargeFolders {
                 glyphs.add(glyph);
             }
             return new FolderResizePreview(preview, layer, position, scale, from, glyphs,
-                    width, height, border, mirrored, canExpandToSuperWide);
+                    width, height, border, mirrored, gripLeft, gripTop, canExpandToSuperWide, room);
         } catch (ReflectiveOperationException | RuntimeException error) {
             report(error);
             return null;
         }
     }
 
-    void commitDrag(FrameLayout icon, LargeFolderPreview preview, LargeFolderSize from, LargeFolderSize to) {
+    void commitDrag(FrameLayout icon, LargeFolderPreview preview, LargeFolderSize from,
+            FolderResizePreview.Target target) {
         if (editor.get() != preview) return;
-        if (from == to || !icon.isAttachedToWindow()) {
+        if (from == target.size() || !icon.isAttachedToWindow()) {
             stopResize(preview);
             return;
         }
@@ -782,7 +817,8 @@ final class LargeFolders {
         icon.post(() -> {
             if (editor != session || session.get() != preview) return;
             try {
-                if (icon.isAttachedToWindow() && sizeOf(icon) == from && resize(icon, to, false)) {
+                if (icon.isAttachedToWindow() && sizeOf(icon) == from
+                        && resize(icon, target.size(), false, target.offsetX(), target.offsetY())) {
                     if (editor == session) {
                         OneShotPreDrawListener.add(icon, () -> {
                             if (editor == session) stopResize(preview);
@@ -810,6 +846,11 @@ final class LargeFolders {
 
     private boolean resize(FrameLayout icon, LargeFolderSize size, boolean findAnotherCell)
             throws ReflectiveOperationException {
+        return resize(icon, size, findAnotherCell, 0, 0);
+    }
+
+    private boolean resize(FrameLayout icon, LargeFolderSize size, boolean findAnotherCell,
+            int offsetX, int offsetY) throws ReflectiveOperationException {
         Object page = pageOf(icon);
         Object info = icon.getTag();
         if (page == null || size == null || sizeOf(icon) == null) return false;
@@ -819,9 +860,9 @@ final class LargeFolders {
         int maxX = countX.getInt(page) - size.width();
         int maxY = countY.getInt(page) - size.height();
         if (maxX < 0 || maxY < 0) return noRoom(icon);
-        int startX = findAnotherCell ? Math.min(originalX, maxX) : originalX;
-        int startY = findAnotherCell ? Math.min(originalY, maxY) : originalY;
-        if (startX > maxX || startY > maxY) return noRoom(icon);
+        int startX = findAnotherCell ? Math.min(originalX, maxX) : originalX + offsetX;
+        int startY = findAnotherCell ? Math.min(originalY, maxY) : originalY + offsetY;
+        if (!fitsAt(page, size, startX, startY)) return noRoom(icon);
         Object model = getModelWriter.invoke(folderActivity.get(icon));
         int screen = screenId.getInt(info);
         markUnoccupied.invoke(page, icon);
@@ -834,7 +875,7 @@ final class LargeFolders {
                 if (adjacent != null) {
                     target = adjacent;
                 } else {
-                    int[] direction = {1, 1};
+                    int[] direction = {offsetX < 0 ? -1 : 1, offsetY < 0 ? -1 : 1};
                     boolean madeRoom;
                     try {
                         madeRoom = (boolean) createAreaForResize.invoke(page, target.x, target.y,

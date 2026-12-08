@@ -417,6 +417,8 @@ final class LargeFolderFullscreen {
         }
 
         void revealLabels(View folder) {
+            // Pixel's footer offset assumes the footer is below the folder grid.
+            footer.setTranslationY(0f);
             footer.setAlpha(1f);
             restoreTextAlpha(folder);
         }
@@ -448,6 +450,7 @@ final class LargeFolderFullscreen {
         }
 
         void styleTitle(TextView title) {
+            footer.setTranslationY(0f);
             footer.setAlpha(1f);
             footer.setVisibility(View.VISIBLE);
             title.setAlpha(1f);
