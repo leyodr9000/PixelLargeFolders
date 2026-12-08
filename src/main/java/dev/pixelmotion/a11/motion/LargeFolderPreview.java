@@ -73,12 +73,15 @@ final class LargeFolderPreview extends ViewGroup {
         accent = resolveColor(android.R.attr.colorAccent, Color.LTGRAY);
         touchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
         setWillNotDraw(false);
+        // Both open targets forward to FolderIcon.performClick(), which plays the native click sound.
+        setSoundEffectsEnabled(false);
         setOnClickListener(view -> openFolder());
         setOnLongClickListener(view -> hooks.longPress(folder));
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
 
         overflow = new View(getContext());
         overflow.setContentDescription(LargeFolders.label(folder, "打开文件夹", "Open folder"));
+        overflow.setSoundEffectsEnabled(false);
         overflow.setOnClickListener(view -> openFolder());
         overflow.setOnLongClickListener(view -> hooks.longPress(folder));
         addView(overflow);
