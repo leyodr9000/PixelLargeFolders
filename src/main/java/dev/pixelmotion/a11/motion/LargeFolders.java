@@ -91,6 +91,7 @@ final class LargeFolders {
     private final View.OnClickListener itemClick;
     private final View.OnLongClickListener workspaceLongClick;
     private final Resources symbolResources;
+    private final FolderDissolve dissolve;
     private final Set<LargeFolderPreview> previews = Collections.newSetFromMap(new WeakHashMap<>());
 
     private LargeFolderPreviewSettings previewSettings =
@@ -178,6 +179,8 @@ final class LargeFolders {
             resources = null;
         }
         symbolResources = resources;
+        dissolve = FolderDissolve.create(loader, launcher, writer, item, workspaceItemClass, folderIconClass,
+                mapToDragLayer);
     }
 
     private void hook(ClassLoader loader) throws ReflectiveOperationException {
@@ -445,7 +448,8 @@ final class LargeFolders {
         ENLARGE("放大", "Enlarge", R.drawable.symbol_open_in_full),
         SHRINK("缩小", "Shrink", R.drawable.symbol_close_fullscreen),
         RESIZE("调整大小", "Resize", R.drawable.symbol_aspect_ratio),
-        OPEN("打开文件夹", "Open folder", R.drawable.symbol_folder_open);
+        OPEN("打开文件夹", "Open folder", R.drawable.symbol_folder_open),
+        DISSOLVE("解散文件夹", "Dissolve folder", R.drawable.symbol_folder_dissolve);
 
         final String chinese;
         final String english;
@@ -485,8 +489,10 @@ final class LargeFolders {
                 Object popupView = call.thisObject;
                 var symbols = new IdentityHashMap<Object, FolderAction>();
                 var items = new ArrayList<Object>((List<?>) call.args[0]);
-                var actions = size == LargeFolderSize.COMPACT ? List.of(FolderAction.ENLARGE, FolderAction.RESIZE)
-                        : List.of(FolderAction.SHRINK, FolderAction.RESIZE, FolderAction.OPEN);
+                var actions = new ArrayList<>(size == LargeFolderSize.COMPACT
+                        ? List.of(FolderAction.ENLARGE, FolderAction.RESIZE)
+                        : List.of(FolderAction.SHRINK, FolderAction.RESIZE, FolderAction.OPEN));
+                if (dissolve != null) actions.add(FolderAction.DISSOLVE);
                 for (FolderAction action : actions) {
                     Object callback = Proxy.newProxyInstance(loader, new Class<?>[] {actionClass},
                             (proxy, method, args) -> {
@@ -564,7 +570,32 @@ final class LargeFolders {
             case SHRINK -> resize(icon, LargeFolderSize.COMPACT, false);
             case RESIZE -> startResize(icon);
             case OPEN -> icon.performClick();
+            case DISSOLVE -> dissolveFolder(icon);
         }
+    }
+
+    private void dissolveFolder(FrameLayout icon) throws ReflectiveOperationException {
+        var preview = preview(icon);
+        var size = sizeOf(icon);
+        Object page = pageOf(icon);
+        if (dissolve == null || size == null || page == null || !icon.isAttachedToWindow()) return;
+        if (preview != null) stopResize(preview);
+        var params = icon.getLayoutParams();
+        int left = cellX.getInt(params);
+        int top = cellY.getInt(params);
+        var footprint = new Rect(left, top, left + size.width(), top + size.height());
+        var available = new ArrayList<Point>();
+        Object grid = occupied.get(page);
+        for (int y = 0; y < countY.getInt(page); y++) {
+            for (int x = 0; x < countX.getInt(page); x++) {
+                if (footprint.contains(x, y) || (boolean) isRegionVacant.invoke(grid, x, y, 1, 1)) {
+                    available.add(new Point(x, y));
+                }
+            }
+        }
+        Object activity = folderActivity.get(icon);
+        dissolve.run(icon, preview, (ViewGroup) page, (View) getDragLayer.invoke(activity), activity,
+                getModelWriter.invoke(activity), footprint, available, List.copyOf((List<?>) getContents.invoke(icon.getTag())));
     }
 
     private void startResize(FrameLayout icon) throws ReflectiveOperationException {

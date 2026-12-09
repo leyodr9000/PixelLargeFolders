@@ -205,7 +205,7 @@ final class FolderItemMorph extends Drawable {
         return origin + offset + (point - origin) * previewScale;
     }
 
-    private static RectF drawableBounds(View layer, View view, Method map, Method iconBounds)
+    static RectF drawableBounds(View layer, View view, Method map, Method iconBounds)
             throws ReflectiveOperationException {
         var frame = new Rect();
         float scale = (float) map.invoke(layer, view, frame);
