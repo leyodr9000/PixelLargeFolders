@@ -41,6 +41,7 @@ final class LargeFolders {
     private static final String LAUNCHER = "com.android.launcher3.";
     private static final int DESKTOP = -100;
 
+    private final DockSearch dockSearch;
     private final Class<?> folderIconClass;
     private final Class<?> cellLayoutClass;
     private final Class<?> workspaceItemClass;
@@ -82,12 +83,19 @@ final class LargeFolders {
     private final Method useTempCoords;
     private final Method applyWorkspaceItem;
     private final Method getDeviceProfile;
+    private final Field hotseatProfile;
+    private final Field dockSearchHeight;
     private final Field workspaceProfile;
     private final Field workspaceIconSize;
     private final Field workspaceIconDrawablePadding;
     private final Field workspaceIconCenterVertically;
     private final Field workspaceCellHeight;
     private final Field workspaceCellPaddingY;
+    private final Field workspaceCellSize;
+    private final Field workspaceBorderSpace;
+    private final Method scaleRectAboutCenter;
+    private final float visibleIconAreaFactor;
+    private final Rect workspaceIconBounds = new Rect();
     private final View.OnClickListener itemClick;
     private final View.OnLongClickListener workspaceLongClick;
     private final Resources symbolResources;
@@ -98,13 +106,14 @@ final class LargeFolders {
             new LargeFolderPreviewSettings(LargeFolderAppearance.DEFAULT, LargeFolderLayout.DEFAULT);
     private WeakReference<LargeFolderPreview> editor = new WeakReference<>(null);
 
-    static void install(ClassLoader loader, Application app) throws ReflectiveOperationException {
-        var folders = new LargeFolders(loader, app);
+    static void install(ClassLoader loader, Application app, DockSearch dockSearch) throws ReflectiveOperationException {
+        var folders = new LargeFolders(loader, app, dockSearch);
         folders.hook(loader);
         folders.observeAppearance(app);
     }
 
-    private LargeFolders(ClassLoader loader, Application app) throws ReflectiveOperationException {
+    private LargeFolders(ClassLoader loader, Application app, DockSearch dockSearch) throws ReflectiveOperationException {
+        this.dockSearch = dockSearch;
         var launcher = Motion.load(LAUNCHER + "Launcher", loader);
         var item = Motion.load(LAUNCHER + "model.data.ItemInfo", loader);
         var folder = Motion.load(LAUNCHER + "model.data.FolderInfo", loader);
@@ -161,12 +170,20 @@ final class LargeFolders {
         applyWorkspaceItem = Motion.method(bubbleClass, "applyFromWorkspaceItem", workspaceItemClass);
         getDeviceProfile = Motion.method(Motion.load(LAUNCHER + "views.ActivityContext", loader),
                 "getDeviceProfile");
+        hotseatProfile = Motion.field(getDeviceProfile.getReturnType(), "mHotseatProfile");
+        dockSearchHeight = Motion.field(hotseatProfile.getType(), "qsbHeight");
         workspaceProfile = Motion.field(getDeviceProfile.getReturnType(), "mWorkspaceProfile");
         workspaceIconSize = Motion.field(workspaceProfile.getType(), "iconSizePx");
         workspaceIconDrawablePadding = Motion.field(workspaceProfile.getType(), "iconDrawablePaddingPx");
         workspaceIconCenterVertically = Motion.field(workspaceProfile.getType(), "iconCenterVertically");
         workspaceCellHeight = Motion.field(workspaceProfile.getType(), "cellHeightPx");
         workspaceCellPaddingY = Motion.field(workspaceProfile.getType(), "cellYPaddingPx");
+        workspaceCellSize = Motion.field(workspaceProfile.getType(), "cellSize");
+        workspaceBorderSpace = Motion.field(workspaceProfile.getType(), "cellLayoutBorderSpacePx");
+        scaleRectAboutCenter = Motion.method(Motion.load(LAUNCHER + "Utilities", loader),
+                "scaleRectAboutCenter", Rect.class, float.class);
+        visibleIconAreaFactor = Motion.field(Motion.load(LAUNCHER + "icons.IconNormalizer", loader),
+                "ICON_VISIBLE_AREA_FACTOR").getFloat(null);
         itemClick = (View.OnClickListener) Motion.field(
                 Motion.load(LAUNCHER + "touch.ItemClickHandler", loader), "INSTANCE").get(null);
         workspaceLongClick = (View.OnLongClickListener) Motion.field(
@@ -321,35 +338,102 @@ final class LargeFolders {
                 int height = icon.getMeasuredHeight() - icon.getPaddingBottom();
                 preview.measure(View.MeasureSpec.makeMeasureSpec(Math.max(width, 0), View.MeasureSpec.EXACTLY),
                         View.MeasureSpec.makeMeasureSpec(Math.max(height, 0), View.MeasureSpec.EXACTLY));
-                if (height > 0) preview.positionLabel(workspaceLabelTop(icon, height), height);
+                if (height > 0) {
+                    Object profile = getDeviceProfile.invoke(folderActivity.get(icon));
+                    boolean dockSearchVisible = dockSearchHeight.getInt(hotseatProfile.get(profile)) > 0;
+                    Object page = pageOf(icon);
+                    Object workspace = workspaceProfile.get(profile);
+                    int iconSize = workspaceIconSize.getInt(workspace);
+                    int labelGap = workspaceIconDrawablePadding.getInt(workspace);
+                    int iconTop = workspaceIconTop(icon, height, workspace, page, iconSize + labelGap);
+                    int iconBottomInset = 0;
+                    LargeFolderPreview.LegacyGrid legacyGrid = null;
+                    if (dockSearchVisible) {
+                        // BubbleTextView uses these same normalized bounds to anchor notification dots.
+                        workspaceIconBounds.set(0, 0, iconSize, iconSize);
+                        scaleRectAboutCenter.invoke(null, workspaceIconBounds, visibleIconAreaFactor);
+                        iconBottomInset = height - iconTop - workspaceIconBounds.bottom;
+                        legacyGrid = hiddenGrid(icon, profile);
+                    }
+                    int columnPitch = 0;
+                    int rowPitch = 0;
+                    if (page != null && dockSearchVisible) {
+                        var border = (Point) cellBorder.get(page);
+                        columnPitch = cellWidth.getInt(page) + border.x;
+                        rowPitch = cellHeight.getInt(page) + border.y;
+                    }
+                    preview.positionLabel(iconTop + iconSize + labelGap, height, dockSearchVisible, columnPitch,
+                            rowPitch, labelGap, iconBottomInset, legacyGrid);
+                }
             }
         });
+        hookWorkspaceDragPreview(loader);
     }
 
-    private int workspaceLabelTop(FrameLayout icon, int height) throws ReflectiveOperationException {
-        Object profile = workspaceProfile.get(getDeviceProfile.invoke(folderActivity.get(icon)));
+    private void hookWorkspaceDragPreview(ClassLoader loader) throws ReflectiveOperationException {
+        var controller = Motion.load(LAUNCHER + "dragndrop.DragController", loader);
+        var launcherController = Motion.load(LAUNCHER + "dragndrop.LauncherDragController", loader);
+        var draggable = Motion.load(LAUNCHER + "dragndrop.DraggableView", loader);
+        var dragOptions = Motion.load(LAUNCHER + "dragndrop.DragOptions", loader);
+        var dragSource = Motion.load(LAUNCHER + "DragSource", loader);
+        var item = spanX.getDeclaringClass();
+        var create = Motion.method(launcherController, "createDragView", Drawable.class, View.class,
+                draggable, item, int.class, int.class, Rect.class, float.class, float.class);
+        var allowSpringDrawable = Motion.field(create.getReturnType(), "mAllowSpringDrawable");
+        LauncherHooks.hook(create, new LauncherHooks.Callback() {
+            @Override protected void after(Call call) throws ReflectiveOperationException {
+                if (call.hasThrowable() || !(call.args[0] instanceof Drawable)
+                        || !folderIconClass.isInstance(call.args[2])) return;
+                var preview = preview((FrameLayout) call.args[2]);
+                if (preview == null || !preview.copyPanelBounds(new Rect())) return;
+                // The initial snapshot already contains the large folder. Keep it when the drag starts.
+                allowSpringDrawable.setBoolean(call.getResult(), false);
+            }
+        });
+        // startDrag reads this final flag immediately after createDragView returns.
+        LauncherHooks.deoptimize(Motion.method(controller, "startDrag", Drawable.class, View.class, draggable,
+                int.class, int.class, dragSource, item, Rect.class, float.class, float.class, dragOptions));
+    }
+
+    private int workspaceIconTop(FrameLayout icon, int height, Object profile, Object page, int iconAndGap)
+            throws ReflectiveOperationException {
         int profileHeight = workspaceCellHeight.getInt(profile);
-        Object page = pageOf(icon);
         int rowHeight = page == null ? profileHeight : cellHeight.getInt(page);
         rowHeight = Math.min(height, rowHeight > 0 ? rowHeight : profileHeight);
-        int iconAndGap = workspaceIconSize.getInt(profile) + workspaceIconDrawablePadding.getInt(profile);
+        int containerHeight = icon.getParent() instanceof View shortcuts ? shortcuts.getMeasuredHeight() : 0;
+        int contentHeight = containerHeight > 0 ? Math.min(profileHeight, containerHeight) : profileHeight;
+        return height - rowHeight + workspaceRowIconTop(icon, profile, rowHeight, contentHeight, iconAndGap);
+    }
 
-        // The folder name and workspace app use the same text style. Place its text where
-        // a native BubbleTextView would start drawing after its icon in the last row.
-        int topPadding;
+    private int workspaceRowIconTop(FrameLayout icon, Object profile, int rowHeight, int contentHeight, int iconAndGap)
+            throws ReflectiveOperationException {
         if (workspaceIconCenterVertically.getBoolean(profile)) {
             var metrics = ((TextView) folderName.get(icon)).getPaint().getFontMetrics();
             int fontHeight = (int) Math.ceil(metrics.bottom - metrics.top);
-            topPadding = (rowHeight - iconAndGap - fontHeight) / 2;
-        } else {
-            topPadding = workspaceCellPaddingY.getInt(profile);
-            if (topPadding < 0) {
-                int containerHeight = icon.getParent() instanceof View shortcuts ? shortcuts.getMeasuredHeight() : 0;
-                int contentHeight = containerHeight > 0 ? Math.min(profileHeight, containerHeight) : profileHeight;
-                topPadding = Math.max(0, (rowHeight - contentHeight) / 2);
-            }
+            return (rowHeight - iconAndGap - fontHeight) / 2;
         }
-        return height - rowHeight + topPadding + iconAndGap;
+        int topPadding = workspaceCellPaddingY.getInt(profile);
+        return topPadding >= 0 ? topPadding : Math.max(0, (rowHeight - contentHeight) / 2);
+    }
+
+    private LargeFolderPreview.LegacyGrid hiddenGrid(FrameLayout icon, Object profile) {
+        if (dockSearch == null) return null;
+        try {
+            Object reference = dockSearch.hiddenReference(profile);
+            if (reference == null) return null;
+            Object workspace = workspaceProfile.get(reference);
+            var cell = (Point) workspaceCellSize.get(workspace);
+            var border = (Point) workspaceBorderSpace.get(workspace);
+            int iconSize = workspaceIconSize.getInt(workspace);
+            int iconAndGap = iconSize + workspaceIconDrawablePadding.getInt(workspace);
+            int iconTop = workspaceRowIconTop(icon, workspace, cell.y, workspaceCellHeight.getInt(workspace),
+                    iconAndGap);
+            return new LargeFolderPreview.LegacyGrid(cell.x, cell.y, cell.x + border.x, cell.y + border.y,
+                    iconSize, cell.y - iconTop - iconAndGap);
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            report(error);
+            return null;
+        }
     }
 
     private void hookFolderLoad(ClassLoader loader, Class<?> folder) throws ReflectiveOperationException {

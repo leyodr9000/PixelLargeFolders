@@ -56,12 +56,18 @@ public final class LauncherToolsModule extends XposedModule {
         } catch (RuntimeException error) {
             log(Log.WARN, TAG, "Launcher reload observer unavailable", error);
         }
-        initializeFolders(app, loader);
+        DockSearch dockSearch = null;
+        try {
+            dockSearch = DockSearch.install(this, loader, app);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            log(Log.WARN, TAG, "Bottom search bar hook unavailable", error);
+        }
+        initializeFolders(app, loader, dockSearch);
     }
 
-    private void initializeFolders(Application app, ClassLoader loader) {
+    private void initializeFolders(Application app, ClassLoader loader, DockSearch dockSearch) {
         try {
-            LargeFolders.install(loader, app);
+            LargeFolders.install(loader, app, dockSearch);
             log(Log.INFO, TAG, "Large folders ready (" + dev.pixelos.controls.BuildConfig.VERSION_NAME + ")");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             log(Log.WARN, TAG, "Large folders unavailable", error);

@@ -5,7 +5,7 @@ import dev.pixelos.controls.StandaloneLauncherOptions.LargeFolderLayout;
 
 /** Shared shortcut placement for the desktop preview and the resize animation. */
 record FolderPreviewGeometry(LargeFolderSize shape, LargeFolderLayout layout, float width, float height,
-        float diameter, float padding, float pitchX, float pitchY) {
+        float diameter, float paddingX, float paddingY, float pitchX, float pitchY) {
     static FolderPreviewGeometry fit(LargeFolderSize shape, LargeFolderLayout preference, float width,
             float height, int homeIcon, int homeColumns, int iconScale) {
         var layout = layoutFor(shape, preference);
@@ -21,24 +21,52 @@ record FolderPreviewGeometry(LargeFolderSize shape, LargeFolderLayout layout, fl
             float diameter = iconScale <= 100 ? nominal * iconScale / 100f
                     : nominal + (max - nominal) * (iconScale - 100f) / (LargeFolderAppearance.MAX_ICON_SCALE - 100f);
             gap = Math.min(gap, (edge - margin - cells * diameter) / (cells - 1));
-            return new FolderPreviewGeometry(shape, layout, width, height, diameter, 0f,
+            return new FolderPreviewGeometry(shape, layout, width, height, diameter, 0f, 0f,
                     diameter + gap, diameter + gap);
         }
-        float ratio = switch (homeColumns) {
-            case 3 -> 0.71f;
-            case 5 -> 0.64f;
-            default -> 0.69f;
-        };
         float margin = switch (homeColumns) {
             case 3 -> 0.21f;
             case 5 -> 0.30f;
             default -> 0.214f;
         };
-        float diameter = Math.max(1f, Math.min(homeIcon * ratio * iconScale / 100f,
+        float diameter = Math.max(1f, Math.min(homeIcon * workspaceIconRatio(homeColumns) * iconScale / 100f,
                 Math.min(width / (shape.columns() + margin * 2f), height / (shape.rows() + margin * 2f))));
         float padding = diameter * margin;
-        return new FolderPreviewGeometry(shape, layout, width, height, diameter, padding,
+        return new FolderPreviewGeometry(shape, layout, width, height, diameter, padding, padding,
                 pitch(width, diameter, padding, shape.columns()), pitch(height, diameter, padding, shape.rows()));
+    }
+
+    FolderPreviewGeometry fitWithin(LargeFolderSize target, float targetWidth, float targetHeight, float iconScale) {
+        if (shape == target && width == targetWidth && height == targetHeight && iconScale == 1f) return this;
+        int columns = target.columns();
+        int rows = target.rows();
+        float fittedDiameter = Math.min(diameter * iconScale, Math.min(targetWidth / columns, targetHeight / rows));
+        float gapX = Math.max(0f, pitchX - diameter);
+        float gapY = Math.max(0f, pitchY - diameter);
+        // Keep the old horizontal-to-vertical gap ratio when the panel needs a smaller grid.
+        float spacingScale = Math.clamp(Math.min(
+                spacingScale(targetWidth, fittedDiameter, columns, paddingX, gapX),
+                spacingScale(targetHeight, fittedDiameter, rows, paddingY, gapY)), 0f, iconScale);
+        gapX *= spacingScale;
+        gapY *= spacingScale;
+        float insetX = (targetWidth - fittedDiameter * columns - gapX * (columns - 1)) / 2f;
+        float insetY = (targetHeight - fittedDiameter * rows - gapY * (rows - 1)) / 2f;
+        return new FolderPreviewGeometry(target, layout, targetWidth, targetHeight, fittedDiameter, insetX, insetY,
+                fittedDiameter + gapX, fittedDiameter + gapY);
+    }
+
+    private static float spacingScale(float target, float fittedDiameter, int count, float padding, float gap) {
+        float referenceSpace = 2f * padding + (count - 1) * gap;
+        return count == 1 || referenceSpace <= 0f ? Float.POSITIVE_INFINITY
+                : (target - fittedDiameter * count) / referenceSpace;
+    }
+
+    static float workspaceIconRatio(int homeColumns) {
+        return switch (homeColumns) {
+            case 3 -> 0.71f;
+            case 5 -> 0.64f;
+            default -> 0.69f;
+        };
     }
 
     private static LargeFolderLayout layoutFor(LargeFolderSize shape, LargeFolderLayout preference) {
@@ -79,8 +107,8 @@ record FolderPreviewGeometry(LargeFolderSize shape, LargeFolderLayout layout, fl
                 y = height / 2f + (index / 2 - 0.5f) * pitchY;
             }
             default -> {
-                x = center(width, shape.columns(), index % shape.columns(), pitchX);
-                y = center(height, shape.rows(), index / shape.columns(), pitchY);
+                x = center(width, shape.columns(), index % shape.columns(), paddingX, pitchX);
+                y = center(height, shape.rows(), index / shape.columns(), paddingY, pitchY);
             }
         }
         return new Slot(rtl ? width - x : x, y, size);
@@ -94,7 +122,7 @@ record FolderPreviewGeometry(LargeFolderSize shape, LargeFolderLayout layout, fl
         return new Slot(x, y, (group.diameter() - gap) / 2f);
     }
 
-    private float center(float available, int count, int index, float pitch) {
+    private float center(float available, int count, int index, float padding, float pitch) {
         return count == 1 ? available / 2f : padding + diameter / 2f + pitch * index;
     }
 

@@ -30,6 +30,10 @@ final class LauncherHooks {
                 .invoke(receiver, args);
     }
 
+    static void deoptimize(Method target) {
+        api.deoptimize(target);
+    }
+
     private static Object intercept(XposedInterface.Chain chain, Callback callback) throws Throwable {
         Callback.Call call = new Callback.Call(chain);
         try {

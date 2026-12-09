@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -49,10 +50,12 @@ fun SliderRow(title: String, subtitle: String? = null, value: Int, range: IntRan
 @Composable
 fun SettingRow(title: String, subtitle: String? = null, onClick: (() -> Unit)? = null,
                leading: (@Composable () -> Unit)? = null, selected: Boolean? = null,
+               checked: Boolean? = null,
                trailing: (@Composable () -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     val action = when {
         onClick == null -> Modifier
+        checked != null -> Modifier.toggleable(checked, role = Role.Switch, onValueChange = { onClick() })
         selected != null -> Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick)
         else -> Modifier.clickable(role = Role.Button, onClick = onClick)
     }

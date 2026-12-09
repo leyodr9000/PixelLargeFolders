@@ -20,6 +20,7 @@ import android.window.OnBackInvokedDispatcher;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import dev.pixelos.controls.StandaloneLauncherOptions.LargeFolderAppearance;
+import dev.pixelos.controls.StandaloneLauncherOptions.LargeFolderLayout;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -36,8 +37,15 @@ final class LargeFolderPreview extends ViewGroup {
     private int originalLabelPaddingTop;
     private boolean originalLabelCentering;
     private int labelBottomInset;
+    private boolean dockSearchVisible;
+    private int columnPitch;
+    private int rowPitch;
+    private int workspaceLabelGap;
+    private int workspaceIconBottomInset;
+    private LegacyGrid legacyGrid;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF panel = new RectF();
+    private final RectF legacyPanel = new RectF();
     private final View overflow;
     private final View[] resizeHandles = new View[4];
     private final View[] icons = new View[LargeFolderSize.SUPER_WIDE.capacity()];
@@ -122,12 +130,19 @@ final class LargeFolderPreview extends ViewGroup {
         label.setLayoutParams(originalLabel);
     }
 
-    void positionLabel(int top, int height) {
+    void positionLabel(int top, int height, boolean dockSearchVisible, int columnPitch, int rowPitch,
+            int workspaceLabelGap, int workspaceIconBottomInset, LegacyGrid legacyGrid) {
         if (!isCompactEditor()) {
             var caption = (FrameLayout.LayoutParams) label.getLayoutParams();
             caption.topMargin = top - folder.getPaddingTop();
         }
         labelBottomInset = height - top;
+        this.dockSearchVisible = dockSearchVisible;
+        this.columnPitch = columnPitch;
+        this.rowPitch = rowPitch;
+        this.workspaceLabelGap = workspaceLabelGap;
+        this.workspaceIconBottomInset = workspaceIconBottomInset;
+        this.legacyGrid = legacyGrid;
     }
 
     boolean copyPanelBounds(Rect bounds) {
@@ -300,25 +315,92 @@ final class LargeFolderPreview extends ViewGroup {
     }
 
     void setPanelBounds(RectF bounds, LargeFolderSize shape, int viewWidth, int viewHeight) {
+        setPanelBounds(bounds, shape, viewWidth, viewHeight, dockSearchVisible, homeIcon, labelBottomInset);
+    }
+
+    private void setPanelBounds(RectF bounds, LargeFolderSize shape, int viewWidth, int viewHeight,
+            boolean searchVisible, int iconSize, int titleInset) {
         int gutter = dp(5);
-        int bottomInset = Math.max(gutter + captionHeight, labelBottomInset + dp(2));
+        int defaultBottomInset = Math.max(gutter + captionHeight, titleInset + dp(2));
+        float labelGap = searchVisible ? scaledFolderLabelGap(shape) : -1f;
+        int bottomInset = labelGap >= 0f ? Math.max(0, labelBottomInset + Math.round(labelGap)) : defaultBottomInset;
         float width = viewWidth - 2f * gutter;
         float height = viewHeight - gutter - bottomInset;
         if (width < 1 || height < 1) {
             bounds.setEmpty();
             return;
         }
-        float panelWidth = shape.width() == 1 ? Math.min(homeIcon, width) : width;
-        float panelHeight = shape.height() == 1 ? Math.min(homeIcon, height) : height;
+        float panelWidth = shape.width() == 1 ? Math.min(iconSize, width) : width;
+        float panelHeight = shape.height() == 1 ? Math.min(iconSize, height) : height;
+        if (searchVisible && shape == LargeFolderSize.SQUARE) {
+            float edge = Math.min(panelWidth, panelHeight);
+            float left = (viewWidth - edge) / 2f;
+            bounds.set(left, gutter, left + edge, gutter + edge);
+            return;
+        }
+        if (labelGap >= 0f && (shape == LargeFolderSize.WIDE || shape == LargeFolderSize.TALL)
+                && columnPitch > 0 && rowPitch > 0) {
+            // The two strips use the same dimensions with their axes swapped.
+            float singleWidth = width - (shape.width() - 1) * columnPitch;
+            float singleHeight = height - (shape.height() - 1) * rowPitch;
+            float shortEdge = Math.min(iconSize, Math.min(singleWidth, singleHeight));
+            float longEdge = Math.min(singleWidth + columnPitch, singleHeight + rowPitch);
+            if (shortEdge > 0f) {
+                panelWidth = shape == LargeFolderSize.WIDE ? longEdge : shortEdge;
+                panelHeight = shape == LargeFolderSize.WIDE ? shortEdge : longEdge;
+            }
+        }
         float panelLeft = (viewWidth - panelWidth) / 2f;
         float panelBottom = viewHeight - bottomInset;
-        bounds.set(panelLeft, panelBottom - panelHeight, panelLeft + panelWidth, panelBottom);
+        float panelTop = panelBottom - panelHeight;
+        if (labelGap >= 0f && shape == LargeFolderSize.WIDE) {
+            panelBottom = Math.max(panelTop + 1f, viewHeight - workspaceIconBottomInset);
+        }
+        bounds.set(panelLeft, panelTop, panelLeft + panelWidth, panelBottom);
+    }
+
+    boolean usesSearchVisibleLayout() {
+        return dockSearchVisible;
+    }
+
+    private float scaledFolderLabelGap(LargeFolderSize shape) {
+        if (shape == LargeFolderSize.COMPACT || shape == LargeFolderSize.SUPER_WIDE) return -1f;
+        return Math.max(0, workspaceLabelGap) * previewScale();
+    }
+
+    private float previewScale() {
+        return FolderPreviewGeometry.workspaceIconRatio(homeColumns) * hooks.appearance().iconScale() / 100f;
     }
 
     FolderPreviewGeometry previewGeometry(LargeFolderSize shape, RectF bounds) {
-        return FolderPreviewGeometry.fit(shape, hooks.previewLayout(), bounds.width(), bounds.height(),
-                homeIcon, homeColumns, hooks.appearance().iconScale());
+        var layout = hooks.previewLayout();
+        int iconScale = hooks.appearance().iconScale();
+        if (legacyGrid != null && (shape.width() > 1 || shape.height() > 1)
+                && (shape != LargeFolderSize.SQUARE || layout == LargeFolderLayout.DEFAULT)
+                && columnPitch > 0 && rowPitch > 0) {
+            var square = workspacePreviewGrid(iconScale);
+            if (square != null) return square.fitWithin(shape, bounds.width(), bounds.height(), 1f);
+        }
+        return FolderPreviewGeometry.fit(shape, layout, bounds.width(), bounds.height(), homeIcon, homeColumns, iconScale);
     }
+
+    private FolderPreviewGeometry workspacePreviewGrid(int iconScale) {
+        var square = LargeFolderSize.SQUARE;
+        int oldWidth = legacyGrid.cellWidth() + legacyGrid.columnPitch();
+        int oldHeight = legacyGrid.cellHeight() + legacyGrid.rowPitch();
+        int oldIconSize = legacyGrid.iconSize();
+        setPanelBounds(legacyPanel, square, oldWidth, oldHeight, false, oldIconSize, legacyGrid.titleInset());
+        if (legacyPanel.isEmpty()) return null;
+        var reference = FolderPreviewGeometry.fit(square, LargeFolderLayout.DEFAULT, legacyPanel.width(),
+                legacyPanel.height(), oldIconSize, homeColumns, iconScale);
+        int width = getWidth() + (square.width() - size.width()) * columnPitch;
+        int height = getHeight() + (square.height() - size.height()) * rowPitch;
+        setPanelBounds(legacyPanel, square, width, height);
+        return legacyPanel.isEmpty() ? null
+                : reference.fitWithin(square, legacyPanel.width(), legacyPanel.height(), (float) homeIcon / oldIconSize);
+    }
+
+    record LegacyGrid(int cellWidth, int cellHeight, int columnPitch, int rowPitch, int iconSize, int titleInset) {}
 
     int emptySlotColor() {
         return withAlpha(accent, Math.round(57f * hooks.appearance().opacity() / 100f));

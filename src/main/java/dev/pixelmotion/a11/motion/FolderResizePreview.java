@@ -35,8 +35,11 @@ final class FolderResizePreview extends Drawable {
     private final boolean rtl;
     private final boolean movingLeft;
     private final boolean movingTop;
+    private final boolean searchVisibleLayout;
     private final Rect room;
     private final RectF small = new RectF();
+    private final RectF wide = new RectF();
+    private final RectF tall = new RectF();
     private final RectF large = new RectF();
     private final RectF superWide = new RectF();
     private final RectF panel = new RectF();
@@ -63,6 +66,7 @@ final class FolderResizePreview extends Drawable {
         this.mirrored = mirrored;
         this.movingLeft = movingLeft;
         this.movingTop = movingTop;
+        searchVisibleLayout = preview.usesSearchVisibleLayout();
         this.room = room;
         rtl = preview.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
         startSlots = new Slot[glyphs.size() + LargeFolderPreview.OVERFLOW_CAPACITY];
@@ -78,17 +82,25 @@ final class FolderResizePreview extends Drawable {
         int smallWidth = preview.getWidth() - (from.width() - 1) * pitchX;
         int smallHeight = preview.getHeight() - (from.height() - 1) * pitchY;
         setPanelBounds(small, LargeFolderSize.COMPACT, smallWidth, smallHeight, pitchX, pitchY);
+        if (searchVisibleLayout) {
+            setPanelBounds(wide, LargeFolderSize.WIDE, smallWidth, smallHeight, pitchX, pitchY);
+            setPanelBounds(tall, LargeFolderSize.TALL, smallWidth, smallHeight, pitchX, pitchY);
+        }
         setPanelBounds(large, LargeFolderSize.SQUARE, smallWidth, smallHeight, pitchX, pitchY);
         if (from == LargeFolderSize.SUPER_WIDE || (from == LargeFolderSize.SQUARE && canExpandToSuperWide)) {
             setPanelBounds(superWide, LargeFolderSize.SUPER_WIDE, smallWidth, smallHeight, pitchX, pitchY);
         }
         RectF bounds = new RectF(small);
+        bounds.union(wide);
+        bounds.union(tall);
         bounds.union(large);
         bounds.union(superWide);
         if (from == LargeFolderSize.COMPACT) {
-            if (movingLeft) bounds.right = Math.max(bounds.right, large.right + pitchX);
-            else bounds.left = Math.min(bounds.left, large.left - pitchX);
-            bounds.top = Math.min(bounds.top, large.top - pitchY);
+            RectF horizontal = searchVisibleLayout ? wide : large;
+            RectF vertical = searchVisibleLayout ? tall : large;
+            if (movingLeft) bounds.right = Math.max(bounds.right, Math.max(horizontal.right, large.right) + pitchX);
+            else bounds.left = Math.min(bounds.left, Math.min(horizontal.left, large.left) - pitchX);
+            bounds.top = Math.min(bounds.top, Math.min(vertical.top, large.top) - pitchY);
         }
         int padding = (int) Math.ceil(preview.dp(34) * Math.max(1f, scale));
         setBounds(position.left + (int) Math.floor(bounds.left * scale) - padding,
@@ -125,8 +137,10 @@ final class FolderResizePreview extends Drawable {
         float dy = rawDy / scale * (gripTop ? -1f : 1f);
         if (dx > 0f && (lowerX ? room.left : room.right) == 0) dx = 0f;
         if (dy > 0f && (gripTop ? room.top : room.bottom) == 0) dy = 0f;
-        float travelX = movingLeft ? small.left - large.left : large.right - small.right;
-        float travelY = movingTop ? small.top - large.top : large.bottom - small.bottom;
+        RectF horizontal = searchVisibleLayout ? wide : large;
+        RectF vertical = searchVisibleLayout ? tall : large;
+        float travelX = movingLeft ? small.left - horizontal.left : horizontal.right - small.right;
+        float travelY = movingTop ? small.top - vertical.top : vertical.bottom - small.bottom;
         float thresholdX = cellWidth * 0.23f;
         float thresholdY = cellHeight * 0.23f;
         float x = fromSuperWide ? 1f : Math.clamp(from.width() - 1f + dx / Math.max(1f, travelX), 0f, 1f);
@@ -157,10 +171,22 @@ final class FolderResizePreview extends Drawable {
             // Preserve what was on screen, including partially visible glyphs, when the drag reverses.
             for (int i = 0; i < startSlots.length; i++) startSlots[i] = currentSlot(i);
         }
-        panel.set(lerp(lerp(small.left, large.left + panelOffsetX, x), superWide.left, expansion),
-                lerp(lerp(small.top, large.top + panelOffsetY, y), superWide.top, expansion),
-                lerp(lerp(small.right, large.right + panelOffsetX, x), superWide.right, expansion),
-                lerp(lerp(small.bottom, large.bottom + panelOffsetY, y), superWide.bottom, expansion));
+        if (searchVisibleLayout) {
+            // Use the same square and strip bounds as the workspace preview.
+            panel.set(lerp(lerp(small.left, wide.left, x), lerp(tall.left, large.left, x), y) + panelOffsetX * x,
+                    lerp(lerp(small.top, wide.top, x), lerp(tall.top, large.top, x), y) + panelOffsetY * y,
+                    lerp(lerp(small.right, wide.right, x), lerp(tall.right, large.right, x), y) + panelOffsetX * x,
+                    lerp(lerp(small.bottom, wide.bottom, x), lerp(tall.bottom, large.bottom, x), y) + panelOffsetY * y);
+            if (expansion > 0f) {
+                panel.set(lerp(panel.left, superWide.left, expansion), lerp(panel.top, superWide.top, expansion),
+                        lerp(panel.right, superWide.right, expansion), lerp(panel.bottom, superWide.bottom, expansion));
+            }
+        } else {
+            panel.set(lerp(lerp(small.left, large.left + panelOffsetX, x), superWide.left, expansion),
+                    lerp(lerp(small.top, large.top + panelOffsetY, y), superWide.top, expansion),
+                    lerp(lerp(small.right, large.right + panelOffsetX, x), superWide.right, expansion),
+                    lerp(lerp(small.bottom, large.bottom + panelOffsetY, y), superWide.bottom, expansion));
+        }
         target = next;
         updateTargetSlots();
         if (retarget) {

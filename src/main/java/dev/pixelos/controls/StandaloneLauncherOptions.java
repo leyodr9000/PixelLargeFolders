@@ -19,6 +19,7 @@ public final class StandaloneLauncherOptions extends LauncherOptions {
     private static final String FOLDER_OPEN_ICON_SCALE = "folder_open_icon_scale";
     private static final String FOLDER_BLUR = "folder_blur";
     private static final String LARGE_FOLDER_LAYOUT = "large_folder_layout";
+    private static final String HIDE_DOCK_SEARCH = "hide_dock_search";
 
     public enum LargeFolderLayout {
         DEFAULT("default"),
@@ -65,6 +66,19 @@ public final class StandaloneLauncherOptions extends LauncherOptions {
     private static SharedPreferences settings(Context context) {
         return context.createDeviceProtectedStorageContext()
                 .getSharedPreferences("launcher_tools", Context.MODE_PRIVATE);
+    }
+
+    public static boolean hideDockSearch(Context context) {
+        return settings(context).getBoolean(HIDE_DOCK_SEARCH, false);
+    }
+
+    public static void saveHideDockSearch(Context context, boolean hidden) {
+        settings(context).edit().putBoolean(HIDE_DOCK_SEARCH, hidden).apply();
+    }
+
+    public static boolean hideDockSearchForLauncher(Context context) {
+        Bundle answer = context.getContentResolver().call(URI, "dock_search", null, null);
+        return answer != null && answer.getBoolean(HIDE_DOCK_SEARCH);
     }
 
     public static LargeFolderAppearance largeFolderAppearance(Context context) {
@@ -180,6 +194,11 @@ public final class StandaloneLauncherOptions extends LauncherOptions {
     @Override public Bundle call(String method, String arg, Bundle extras) {
         enforceLauncher();
         if ("large_folder".equals(method)) return folderBundle(getContext());
+        if ("dock_search".equals(method)) {
+            var answer = new Bundle();
+            answer.putBoolean(HIDE_DOCK_SEARCH, hideDockSearch(getContext()));
+            return answer;
+        }
 
         var prefs = settings(getContext());
         Bundle answer = new Bundle();

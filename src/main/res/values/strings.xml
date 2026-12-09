@@ -16,6 +16,9 @@
     <string name="action_done">Done</string>
     <string name="action_close">Close</string>
 
+    <string name="home_screen">Home screen</string>
+    <string name="hide_dock_search">Hide bottom search bar</string>
+    <string name="hide_dock_search_description">Takes effect after reloading the launcher.</string>
     <string name="folder_preview">Home screen preview</string>
     <string name="large_folder_layout_title">Preview layout</string>
     <string name="large_folder_layout_description">Applies to square large folders on the home screen.</string>

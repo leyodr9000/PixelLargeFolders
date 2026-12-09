@@ -136,7 +136,7 @@ private fun LauncherSettings(activity: LauncherToolsActivity) {
                 Column(
                     Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                         .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp)
-                ) { LargeFolderOptions() }
+                ) { LargeFolderOptions(onReloadRequired = { pendingChanges = true }) }
             }
         }
     }

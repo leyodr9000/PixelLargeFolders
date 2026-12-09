@@ -17,6 +17,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,8 +44,9 @@ import dev.pixelos.controls.StandaloneLauncherOptions.LargeFolderOpenStyle
 import java.util.Locale
 
 @Composable
-internal fun LargeFolderOptions() {
+internal fun LargeFolderOptions(onReloadRequired: () -> Unit) {
     val context = LocalContext.current
+    var hideSearch by remember(context) { mutableStateOf(StandaloneLauncherOptions.hideDockSearch(context)) }
     var options by remember(context) { mutableStateOf(StandaloneLauncherOptions.largeFolderAppearance(context)) }
     var openStyle by remember(context) { mutableStateOf(StandaloneLauncherOptions.largeFolderOpenStyle(context)) }
     var layout by remember(context) { mutableStateOf(StandaloneLauncherOptions.largeFolderLayout(context)) }
@@ -69,6 +71,20 @@ internal fun LargeFolderOptions() {
 
     val transparent = stringResource(R.string.folder_opacity_transparent)
 
+    GroupTitle(stringResource(R.string.home_screen))
+    SettingsGroup {
+        SettingRow(
+            title = stringResource(R.string.hide_dock_search),
+            subtitle = stringResource(R.string.hide_dock_search_description),
+            checked = hideSearch,
+            onClick = {
+                hideSearch = !hideSearch
+                StandaloneLauncherOptions.saveHideDockSearch(context, hideSearch)
+                onReloadRequired()
+            },
+            trailing = { Switch(checked = hideSearch, onCheckedChange = null) }
+        )
+    }
     GroupTitle(stringResource(R.string.folder_preview))
     SettingsGroup {
         SettingRow(
