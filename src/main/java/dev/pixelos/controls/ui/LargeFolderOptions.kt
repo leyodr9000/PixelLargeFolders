@@ -67,7 +67,9 @@ internal fun LargeFolderOptions() {
         openStyle = style
     }
 
-    GroupTitle("桌面预览")
+    val transparent = stringResource(R.string.folder_opacity_transparent)
+
+    GroupTitle(stringResource(R.string.folder_preview))
     SettingsGroup {
         SettingRow(
             stringResource(R.string.large_folder_layout_title),
@@ -75,27 +77,33 @@ internal fun LargeFolderOptions() {
             onClick = { choosingLayout = true }
         )
         SettingRow(
-            "背景颜色",
-            if (options.color() == LargeFolderAppearance.THEME_COLOR) "跟随桌面主题" else hexLabel(options.color()),
+            stringResource(R.string.folder_background_color),
+            if (options.color() == LargeFolderAppearance.THEME_COLOR) {
+                stringResource(R.string.folder_color_theme)
+            } else {
+                hexLabel(options.color())
+            },
             onClick = { choosingColor = true },
             trailing = { ColorSwatch(options.color()) }
         )
         SliderRow(
-            "背景不透明度", value = options.opacity(), range = 0..100, unit = "%",
-            valueLabel = { if (it == 0) "全透明" else "$it%" }
+            stringResource(R.string.folder_background_opacity), value = options.opacity(), range = 0..100, unit = "%",
+            valueLabel = { if (it == 0) transparent else "$it%" }
         ) { save(LargeFolderAppearance(options.color(), it, options.iconScale(), options.blur())) }
-        SliderRow("桌面背景模糊", value = options.blur(), range = 0..100, unit = "%") {
+        SliderRow(stringResource(R.string.folder_background_blur), value = options.blur(), range = 0..100, unit = "%") {
             save(LargeFolderAppearance(options.color(), options.opacity(), options.iconScale(), it))
         }
-        SliderRow("预览图标大小", value = options.iconScale(), unit = "%",
+        SliderRow(stringResource(R.string.folder_preview_icon_size), value = options.iconScale(), unit = "%",
             range = LargeFolderAppearance.MIN_ICON_SCALE..LargeFolderAppearance.MAX_ICON_SCALE
         ) { save(LargeFolderAppearance(options.color(), options.opacity(), it, options.blur())) }
-        SettingRow("恢复默认外观", onClick = { save(LargeFolderAppearance.DEFAULT) })
+        SettingRow(stringResource(R.string.folder_reset_appearance), onClick = { save(LargeFolderAppearance.DEFAULT) })
     }
-    GroupTitle("展开后的文件夹")
+    GroupTitle(stringResource(R.string.folder_expanded))
     SettingsGroup {
-        SliderRow("展开面板圆角", value = openStyle.cornerDp(), range = 0..40, unit = " dp") { saveOpen(radius = it) }
-        SliderRow("展开图标大小", value = openStyle.iconScale(), range = 60..125, unit = "%") { saveOpen(iconScale = it) }
+        SliderRow(stringResource(R.string.folder_expanded_corners), value = openStyle.cornerDp(),
+            range = 0..40, unit = " dp") { saveOpen(radius = it) }
+        SliderRow(stringResource(R.string.folder_expanded_icon_size), value = openStyle.iconScale(),
+            range = 60..125, unit = "%") { saveOpen(iconScale = it) }
     }
 
     if (choosingLayout) {
@@ -131,7 +139,7 @@ internal fun LargeFolderOptions() {
             },
             confirmButton = {
                 TextButton(onClick = { choosingLayout = false }) {
-                    Text(stringResource(R.string.large_folder_layout_close))
+                    Text(stringResource(R.string.action_close))
                 }
             }
         )
@@ -140,28 +148,29 @@ internal fun LargeFolderOptions() {
     if (choosingColor) {
         AlertDialog(
             onDismissRequest = { choosingColor = false },
-            title = { Text("背景颜色") },
+            title = { Text(stringResource(R.string.folder_background_color)) },
             text = {
                 Column {
                     for ((title, color) in listOf(
-                        "跟随桌面主题" to LargeFolderAppearance.THEME_COLOR,
-                        "浅色" to 0xfffafafa.toInt(),
-                        "深色" to 0xff202124.toInt()
+                        R.string.folder_color_theme to LargeFolderAppearance.THEME_COLOR,
+                        R.string.folder_color_light to 0xfffafafa.toInt(),
+                        R.string.folder_color_dark to 0xff202124.toInt()
                     )) {
-                        SettingRow(title, onClick = {
+                        SettingRow(stringResource(title), onClick = {
                             saveColor(color)
                             choosingColor = false
                         }, leading = { ColorSwatch(color) },
                             trailing = { RadioButton(selected = color == options.color(), onClick = null) })
                     }
-                    SettingRow("自定义颜色", "输入 RGB 十六进制色值", onClick = {
+                    SettingRow(stringResource(R.string.folder_color_custom),
+                        stringResource(R.string.folder_color_custom_description), onClick = {
                         hex = if (options.color() == LargeFolderAppearance.THEME_COLOR) "" else hexLabel(options.color())
                         choosingColor = false
                         enteringColor = true
                     })
                 }
             },
-            confirmButton = { TextButton(onClick = { choosingColor = false }) { Text("关闭") } }
+            confirmButton = { TextButton(onClick = { choosingColor = false }) { Text(stringResource(R.string.action_close)) } }
         )
     }
 
@@ -171,12 +180,12 @@ internal fun LargeFolderOptions() {
             ?.toIntOrNull(16)
         AlertDialog(
             onDismissRequest = { enteringColor = false },
-            title = { Text("自定义背景颜色") },
+            title = { Text(stringResource(R.string.folder_color_custom_title)) },
             text = {
                 OutlinedTextField(
                     value = hex,
                     onValueChange = { hex = it.take(9) },
-                    label = { Text("RGB 色值") },
+                    label = { Text(stringResource(R.string.folder_color_rgb)) },
                     placeholder = { Text("#A8C7FA") },
                     singleLine = true,
                     isError = hex.isNotBlank() && rgb == null,
@@ -187,9 +196,9 @@ internal fun LargeFolderOptions() {
                 TextButton(enabled = rgb != null, onClick = {
                     rgb?.let { saveColor(it or 0xff000000.toInt()) }
                     enteringColor = false
-                }) { Text("确定") }
+                }) { Text(stringResource(android.R.string.ok)) }
             },
-            dismissButton = { TextButton(onClick = { enteringColor = false }) { Text("取消") } }
+            dismissButton = { TextButton(onClick = { enteringColor = false }) { Text(stringResource(android.R.string.cancel)) } }
         )
     }
 }

@@ -60,9 +60,10 @@ private fun LauncherSettings(activity: LauncherToolsActivity) {
     var reloading by remember { mutableStateOf(false) }
     var showScope by rememberSaveable { mutableStateOf(false) }
     val subtitle = when {
-        launcherVersion == null -> "未安装 Pixel 启动器"
-        compatible -> "Pixel Launcher $launcherVersion"
-        else -> "当前为 $launcherVersion，仅支持 907"
+        launcherVersion == null -> stringResource(R.string.launcher_not_installed)
+        compatible -> stringResource(R.string.launcher_version, launcherVersion)
+        else -> stringResource(R.string.launcher_unsupported_version, launcherVersion,
+            LauncherOptions.SUPPORTED_LAUNCHER_VERSION)
     }
 
     Scaffold(
@@ -88,9 +89,9 @@ private fun LauncherSettings(activity: LauncherToolsActivity) {
                                                 .addCategory(Intent.CATEGORY_HOME)
                                                 .setPackage(LauncherOptions.PIXEL_LAUNCHER))
                                         }.isSuccess
-                                        if (!opened) snackbar.showSnackbar("桌面已重载，请按 Home 返回")
+                                        if (!opened) snackbar.showSnackbar(activity.getString(R.string.launcher_reloaded))
                                     } else {
-                                        snackbar.showSnackbar("无法重载桌面。请启用 LSPosed 作用域或授予 Root 权限。")
+                                        snackbar.showSnackbar(activity.getString(R.string.launcher_reload_failed))
                                     }
                                 } finally {
                                     reloading = false
@@ -100,7 +101,7 @@ private fun LauncherSettings(activity: LauncherToolsActivity) {
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (reloading) "重载中" else "重载桌面")
+                        Text(stringResource(if (reloading) R.string.launcher_reloading else R.string.launcher_reload))
                     }
                 }
             )
@@ -121,13 +122,14 @@ private fun LauncherSettings(activity: LauncherToolsActivity) {
                         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                             Text(subtitle, style = MaterialTheme.typography.titleSmall)
                             Text(
-                                if (pendingChanges) "设置已保存，重载桌面后生效" else "LSPosed 作用域 · Pixel 启动器",
+                                stringResource(if (pendingChanges) R.string.launcher_changes_saved
+                                    else R.string.launcher_scope_summary),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         IconButton(onClick = { showScope = true }) {
-                            Icon(Icons.Default.Info, contentDescription = "查看作用域")
+                            Icon(Icons.Default.Info, contentDescription = stringResource(R.string.launcher_scope_info))
                         }
                     }
                 }
@@ -142,14 +144,14 @@ private fun LauncherSettings(activity: LauncherToolsActivity) {
     if (showScope) {
         AlertDialog(
             onDismissRequest = { showScope = false },
-            title = { Text("LSPosed 作用域") },
+            title = { Text(stringResource(R.string.launcher_scope_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("启用本模块并勾选 Pixel 启动器。")
+                    Text(stringResource(R.string.launcher_scope_instructions))
                     Text(LauncherOptions.PIXEL_LAUNCHER, style = MaterialTheme.typography.bodySmall)
                 }
             },
-            confirmButton = { TextButton(onClick = { showScope = false }) { Text("完成") } }
+            confirmButton = { TextButton(onClick = { showScope = false }) { Text(stringResource(R.string.action_done)) } }
         )
     }
 }

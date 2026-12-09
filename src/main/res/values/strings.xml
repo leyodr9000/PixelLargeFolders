@@ -1,12 +1,43 @@
 <resources>
-    <string name="app_name">Pixel 大文件夹</string>
-    <string name="app_description">配置 Pixel 大文件夹、背景模糊和展开动画</string>
-    <string name="large_folder_layout_title">桌面图标布局</string>
-    <string name="large_folder_layout_description">仅适用于桌面上的方形大文件夹。</string>
-    <string name="large_folder_layout_default">默认</string>
-    <string name="large_folder_layout_coloros">ColorOS</string>
-    <string name="large_folder_layout_hyperos">HyperOS</string>
-    <string name="large_folder_layout_close">关闭</string>
+    <string name="app_name">Pixel Large Folders</string>
+    <string name="app_description">Customize large folders, background blur, and opening animations in Pixel Launcher</string>
+    <string name="launcher_not_installed">Pixel Launcher is missing</string>
+    <string name="launcher_version">Pixel Launcher %1$d</string>
+    <string name="launcher_unsupported_version">Pixel Launcher %1$d is installed. Version %2$d is required.</string>
+    <string name="launcher_reload">Reload</string>
+    <string name="launcher_reloading">Reloading…</string>
+    <string name="launcher_reloaded">Launcher reloaded. Press Home to return.</string>
+    <string name="launcher_reload_failed">Could not reload the launcher. Enable the Pixel Launcher scope in LSPosed or grant root access.</string>
+    <string name="launcher_changes_saved">Settings saved. Reload the launcher to apply them.</string>
+    <string name="launcher_scope_summary">LSPosed scope · Pixel Launcher</string>
+    <string name="launcher_scope_info">View LSPosed scope</string>
+    <string name="launcher_scope_title">LSPosed scope</string>
+    <string name="launcher_scope_instructions">Enable this module and select Pixel Launcher in LSPosed.</string>
+    <string name="action_done">Done</string>
+    <string name="action_close">Close</string>
+
+    <string name="folder_preview">Home screen preview</string>
+    <string name="large_folder_layout_title">Preview layout</string>
+    <string name="large_folder_layout_description">Applies to square large folders on the home screen.</string>
+    <string name="large_folder_layout_default">Default</string>
+    <string name="large_folder_layout_coloros" translatable="false">ColorOS</string>
+    <string name="large_folder_layout_hyperos" translatable="false">HyperOS</string>
+    <string name="folder_background_color">Background color</string>
+    <string name="folder_background_opacity">Background opacity</string>
+    <string name="folder_background_blur">Background blur</string>
+    <string name="folder_opacity_transparent">Transparent</string>
+    <string name="folder_color_theme">Follow launcher theme</string>
+    <string name="folder_color_light">Light</string>
+    <string name="folder_color_dark">Dark</string>
+    <string name="folder_color_custom">Custom color</string>
+    <string name="folder_color_custom_description">Enter a hexadecimal RGB value</string>
+    <string name="folder_color_custom_title">Custom background color</string>
+    <string name="folder_color_rgb">RGB hex value</string>
+    <string name="folder_preview_icon_size">Preview icon size</string>
+    <string name="folder_reset_appearance">Reset appearance</string>
+    <string name="folder_expanded">Expanded folder</string>
+    <string name="folder_expanded_corners">Panel corner radius</string>
+    <string name="folder_expanded_icon_size">Expanded icon size</string>
     <style name="LauncherToolsTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowBackground">@color/launcher_tools_surface</item>

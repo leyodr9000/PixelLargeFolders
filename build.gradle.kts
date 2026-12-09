@@ -12,8 +12,8 @@ android {
         applicationId = "dev.pixelos.largefolders"
         minSdk = 37
         targetSdk = 37
-        versionCode = 25
-        versionName = "1.0.4-beta.4"
+        versionCode = 26
+        versionName = "1.0.4-beta.5"
     }
 
     buildTypes {

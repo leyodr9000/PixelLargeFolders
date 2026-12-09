@@ -1,0 +1,39 @@
+<resources>
+    <string name="app_name">Pixel 大文件夹</string>
+    <string name="app_description">配置 Pixel 大文件夹、背景模糊和展开动画</string>
+    <string name="launcher_not_installed">未安装 Pixel 启动器</string>
+    <string name="launcher_version">Pixel 启动器 %1$d</string>
+    <string name="launcher_unsupported_version">当前为 %1$d，仅支持 %2$d</string>
+    <string name="launcher_reload">重载桌面</string>
+    <string name="launcher_reloading">重载中</string>
+    <string name="launcher_reloaded">桌面已重载，请按 Home 返回</string>
+    <string name="launcher_reload_failed">无法重载桌面。请启用 LSPosed 作用域或授予 Root 权限。</string>
+    <string name="launcher_changes_saved">设置已保存，重载桌面后生效</string>
+    <string name="launcher_scope_summary">LSPosed 作用域 · Pixel 启动器</string>
+    <string name="launcher_scope_info">查看作用域</string>
+    <string name="launcher_scope_title">LSPosed 作用域</string>
+    <string name="launcher_scope_instructions">启用本模块并勾选 Pixel 启动器。</string>
+    <string name="action_done">完成</string>
+    <string name="action_close">关闭</string>
+
+    <string name="folder_preview">桌面预览</string>
+    <string name="large_folder_layout_title">桌面图标布局</string>
+    <string name="large_folder_layout_description">仅适用于桌面上的方形大文件夹。</string>
+    <string name="large_folder_layout_default">默认</string>
+    <string name="folder_background_color">背景颜色</string>
+    <string name="folder_background_opacity">背景不透明度</string>
+    <string name="folder_background_blur">桌面背景模糊</string>
+    <string name="folder_opacity_transparent">全透明</string>
+    <string name="folder_color_theme">跟随桌面主题</string>
+    <string name="folder_color_light">浅色</string>
+    <string name="folder_color_dark">深色</string>
+    <string name="folder_color_custom">自定义颜色</string>
+    <string name="folder_color_custom_description">输入 RGB 十六进制色值</string>
+    <string name="folder_color_custom_title">自定义背景颜色</string>
+    <string name="folder_color_rgb">RGB 色值</string>
+    <string name="folder_preview_icon_size">预览图标大小</string>
+    <string name="folder_reset_appearance">恢复默认外观</string>
+    <string name="folder_expanded">展开后的文件夹</string>
+    <string name="folder_expanded_corners">展开面板圆角</string>
+    <string name="folder_expanded_icon_size">展开图标大小</string>
+</resources>
